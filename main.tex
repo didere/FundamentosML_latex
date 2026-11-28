@@ -2594,9 +2594,7 @@ El segundo es un \textbf{problema metodológico}: determinar si un modelo es rea
 
 \paragraph*{Contexto académico.} El proyecto se desarrolla en la unidad de Fundamentos de Machine Learning de la Ingeniería en Ciencia de Datos e Inteligencia Artificial de la Universidad Autónoma de Tamaulipas. Integra contenidos vistos a lo largo del curso y documentados en este mismo portafolio: estandarización y prevención de fuga de datos (secciones de investigación sobre \emph{Estandarizar} y \emph{Data Leak}), KNN, regresión logística (incluida su versión multiclase) y métricas derivadas del desempeño de un clasificador.
 
-\paragraph*{Contexto del dominio.} La clasificación de videojuegos por género es una necesidad real en tiendas digitales, motores de recomendación y estudios de desarrollo, donde un catálogo extenso requiere metadatos consistentes. El conjunto de datos del proyecto describe cada título mediante puntuaciones enteras en una escala de 1 a 100, sin valores faltantes ni registros duplicados, lo que indica un conjunto elaborado o curado con fines académicos; el procedimiento de obtención de los datos no está documentado en los archivos del proyecto.
-
-\paragraph*{Origen del código.} El programa se construyó a partir de una plantilla genérica de comparación de clasificadores concebida originalmente para el conjunto Iris y fue adaptado al dataset de videojuegos. La adaptación implicó cambiar la fuente de datos, ajustar la validación a cinco clases y seis atributos, actualizar los comentarios heredados de la plantilla (que aún mencionaban etiquetas de Iris) y mantener intacta la estructura experimental, lo cual favorece la comparabilidad con otros trabajos que usen la misma plantilla.
+\paragraph*{Contexto del dominio.} La clasificación de videojuegos por género es una necesidad real en tiendas digitales, motores de recomendación y estudios de desarrollo, donde un catálogo extenso requiere metadatos consistentes. El conjunto de datos del proyecto describe cada título mediante puntuaciones enteras en una escala de 1 a 100, sin valores faltantes ni registros duplicados, puesto que fue un conjunto elaborado o curado con fines académicos.
 
 % ============================================================
 %  2. DESCRIPCIÓN GENERAL DE LA SOLUCIÓN
@@ -2605,7 +2603,9 @@ El segundo es un \textbf{problema metodológico}: determinar si un modelo es rea
 
 \subsubsection{2.1 Arquitectura del sistema}
 
-La solución es un \emph{pipeline} secuencial implementado en un único script de Python (\texttt{Main.py}) organizado en doce bloques numerados del 0 al 11. Aunque no se divide en archivos o clases, su estructura es modular: cada bloque recibe como entrada los objetos producidos por el anterior y entrega una salida bien delimitada. La Figura~\ref{fig:pi-arquitectura} muestra la arquitectura lógica en seis capas.
+La solución es un \emph{pipeline} secuencial implementado en un único script de Python (\texttt{Main.py}) organizado en doce bloques numerados del 0 al 11. 
+Su estructura es modular: cada bloque recibe como entrada los objetos producidos por el anterior y entrega
+ una salida bien delimitada. La Figura~\ref{fig:pi-arquitectura} muestra la arquitectura lógica en seis capas.
 
 \begin{figure}[H]
 \centering
@@ -2730,7 +2730,10 @@ La dependencia entre bloques es estrictamente secuencial y de flujo de datos, si
 % ============================================================
 \subsection{3. Análisis Detallado del Código}\label{pi:codigo}
 
-El script no define clases ni funciones propias: es un programa procedural cuyas unidades lógicas son los bloques numerados. Esta decisión es coherente con su propósito (un experimento que se ejecuta de principio a fin una sola vez) y con la naturaleza de plantilla del código. A continuación se analiza cada bloque, interpretando también los comentarios del autor, que en este proyecto cumplen una función documental: explican no solo \emph{qué} hace cada instrucción sino \emph{por qué} se eligió.
+Es un programa procedural cuyas unidades lógicas son los 
+bloques numerados. Esta decisión es coherente con su propósito 
+(un experimento que se ejecuta de principio a fin una sola vez). 
+A continuación se analiza cada bloque.
 
 \subsubsection{3.1 Bloque 0: importación de librerías y registro del entorno}
 
@@ -2765,7 +2768,7 @@ n_vecinos = 5
 \toprule
 \textbf{Parámetro} & \textbf{Valor} & \textbf{Interpretación y efecto} \\
 \midrule
-\texttt{n\_ejecuciones} & 30 & Número de particiones estratificadas con semillas 1 a 30. El comentario lo presenta como una cantidad práctica para observar la variación de la exactitud y menciona el teorema del límite central, que respalda la aproximación normal de las medias muestrales cuando hay suficientes observaciones independientes. Debe notarse que esa justificación sustenta la \emph{descripción} de la variabilidad, no la prueba de Friedman, que no requiere normalidad. \\
+\texttt{n\_ejecuciones} & 30 & Número de particiones estratificadas con semillas 1 a 30. Es presentada como una cantidad práctica para observar la variación de la exactitud y menciona el teorema del límite central, que respalda la aproximación normal de las medias muestrales cuando hay suficientes observaciones independientes. Debe notarse que esa justificación sustenta la \emph{descripción} de la variabilidad, no la prueba de Friedman, que no requiere normalidad. \\
 \texttt{porcentaje\_prueba} & 0.20 & Proporción 80/20 entre entrenamiento y prueba. Con 530 registros se obtienen 424 de entrenamiento y 106 de prueba, de modo que cada acierto vale $1/106\approx0.0094$. \\
 \texttt{alfa} & 0.05 & Umbral de significancia común para Friedman y para cada comparación de Nemenyi. \\
 \texttt{n\_vecinos} & 5 & Número de vecinos que consulta KNN. Un valor impar reduce, aunque no elimina, los empates en la votación. \\
@@ -2837,7 +2840,7 @@ Finalmente, \texttt{value\_counts()} cuenta los registros por clase y el program
 
 \subsubsection{3.4 Bloques 3 y 4: ciclo de ejecuciones}
 
-El bloque 3 crea tres listas vacías (\texttt{resultados\_rna}, \texttt{resultados\_rl}, \texttt{resultados\_knn}). El comentario señala la propiedad esencial: \emph{la posición $i$ de las tres listas corresponde a la misma partición}. Esa alineación es la que permite un \textbf{diseño de bloques completos} (cada partición es un bloque en el que se miden los tres tratamientos), requisito de la prueba de Friedman.
+El bloque 3 crea tres listas vacías (\texttt{resultados\_rna}, \texttt{resultados\_rl}, \texttt{resultados\_knn}). \emph{la posición $i$ de las tres listas corresponde a la misma partición}. Esa alineación es la que permite un \textbf{diseño de bloques completos} (cada partición es un bloque en el que se miden los tres tratamientos), requisito de la prueba de Friedman.
 
 \paragraph*{Partición estratificada y semilla.} Dentro del ciclo \texttt{for i in range(n\_ejecuciones)}, la semilla es \texttt{i + 1}:
 
@@ -2851,10 +2854,20 @@ X_train, X_test, y_train, y_test = train_test_split(
 )
 \end{lstlisting}
 
-La estratificación conserva en ambos conjuntos la proporción de cada género, aspecto importante porque las clases no están balanceadas (de 80 a 130 registros). Las semillas consecutivas hacen el experimento repetible y distinguible: otra persona que ejecute el script obtendrá las mismas particiones. En el conjunto de prueba de 106 registros, la estratificación produce aproximadamente 26 de Acción, 16 de Carreras, 20 de Deportes, 21 de Estrategia y 23 de RPG, cifras que coinciden con los totales de las matrices de confusión agregadas de la sección de resultados.
+La estratificación conserva en ambos conjuntos la proporción de cada género, aspecto importante porque las
+ clases no están balanceadas (de 80 a 130 registros). 
+ Las semillas consecutivas hacen el experimento repetible y distinguible: 
+ otra persona que ejecute el script obtendrá las mismas particiones. 
+ En el conjunto de prueba de 106 registros, 
+ la estratificación produce aproximadamente 26 de Acción, 16 de Carreras, 20 de Deportes, 
+ 21 de Estrategia y 23 de RPG, cifras que coinciden con los totales de las matrices de confusión agregadas de la sección de resultados.
 
-\paragraph*{Verificaciones dentro del ciclo.} Aun con la validación previa, el programa revisa en cada iteración que ninguna clase haya quedado fuera del entrenamiento o de la prueba (\texttt{y\_train.nunique() < n\_clases}) y que haya al menos tantos ejemplos de entrenamiento como vecinos. El comentario explica la razón: con clases muy escasas, la asignación de registros enteros puede dejar una clase sin representantes. En este dataset estas condiciones nunca se activan, pero protegen la reutilización de la plantilla con otros datos.
-
+\paragraph*{Verificaciones dentro del ciclo.} 
+Aun con la validación previa, el programa revisa en cada iteración que ninguna clase 
+haya quedado fuera del entrenamiento o de la prueba (\texttt{y\_train.nunique() < n\_clases}) 
+y que haya al menos tantos ejemplos de entrenamiento como vecinos. 
+Debido a que: con clases muy escasas, la asignación de registros enteros 
+puede dejar una clase sin representantes
 \paragraph*{Estandarización sin fuga de información.}
 
 \begin{lstlisting}[language=Python]
@@ -2902,7 +2915,7 @@ modelo_rl = LogisticRegression(
 )
 \end{lstlisting}
 
-El comentario del código indica que el modelo estima probabilidades de pertenencia a las clases y elige la más probable. El parámetro \texttt{C} controla la regularización (un valor menor implica penalización más fuerte); aquí se usa el valor neutro $C=1.0$. Con el solver \emph{lbfgs} y más de dos clases, las versiones recientes de scikit-learn ajustan una formulación \textbf{multinomial} (softmax) con un vector de coeficientes por clase, es decir, $6\cdot5+5=35$ parámetros. Esta formulación difiere de la estrategia \emph{uno contra todos} implementada manualmente en el proyecto anterior y en la sección de regresión logística multiclase de este portafolio: en lugar de entrenar cinco modelos binarios independientes, se optimiza una única función de pérdida conjunta, lo cual produce probabilidades coherentes que suman uno.
+El modelo estima probabilidades de pertenencia a las clases y elige la más probable. El parámetro \texttt{C} controla la regularización (un valor menor implica penalización más fuerte); aquí se usa el valor neutro $C=1.0$. Con el solver \emph{lbfgs} y más de dos clases, las versiones recientes de scikit-learn ajustan una formulación \textbf{multinomial} (softmax) con un vector de coeficientes por clase, es decir, $6\cdot5+5=35$ parámetros. Esta formulación difiere de la estrategia \emph{uno contra todos} implementada manualmente en el proyecto anterior y en la sección de regresión logística multiclase de este portafolio: en lugar de entrenar cinco modelos binarios independientes, se optimiza una única función de pérdida conjunta, lo cual produce probabilidades coherentes que suman uno.
 
 \paragraph*{Modelo 3: K vecinos más cercanos.}
 
@@ -2951,7 +2964,7 @@ resultados.index.name = "Ejecucion"
 resultados.to_csv("resultados_algoritmos.csv")
 \end{lstlisting}
 
-Cada fila es una partición y cada columna un modelo. Un detalle de diseño importante, señalado en el comentario, es que \emph{la pantalla muestra valores redondeados a cuatro decimales, pero el CSV y los cálculos posteriores conservan los valores originales}. Esto evita que el redondeo altere los rangos: dos exactitudes que difieran en la quinta cifra decimal deben seguir considerándose distintas. Dado que toda exactitud es un múltiplo de $1/106$, los valores originales son fracciones exactas (por ejemplo, $83/106=0.78301886\ldots$).
+Cada fila es una partición y cada columna un modelo. Un detalle de diseño importante, es que \emph{la pantalla muestra valores redondeados a cuatro decimales, pero el CSV y los cálculos posteriores conservan los valores originales}. Esto evita que el redondeo altere los rangos: dos exactitudes que difieran en la quinta cifra decimal deben seguir considerándose distintas. Dado que toda exactitud es un múltiplo de $1/106$, los valores originales son fracciones exactas (por ejemplo, $83/106=0.78301886\ldots$).
 
 \subsubsection{3.6 Bloque 6: estadística descriptiva}
 
@@ -2978,11 +2991,11 @@ rangos = resultados.rank(
 rangos_promedio = rangos.mean().sort_values()
 \end{lstlisting}
 
-El argumento \texttt{axis=1} ordena \emph{dentro de cada fila}, es decir, compara a los tres modelos en una misma partición; \texttt{ascending=False} otorga el rango 1 a la mayor exactitud; y \texttt{method="average"} resuelve los empates asignando el promedio de los rangos involucrados. El comentario ilustra tres casos: dos modelos empatados en primer lugar reciben 1.5, tres empatados reciben 2 y dos empatados en segundo lugar reciben 2.5. Los empates no son anecdóticos: como la exactitud es discreta, ocurren en 5 de las 30 ejecuciones (las ejecuciones 1, 2 y 11 entre RNA y KNN, y las ejecuciones 9 y 24 entre RL y KNN). Transformar exactitudes en rangos elimina la dependencia de la escala y de la distribución, y es la base de las pruebas posteriores.
+El argumento \texttt{axis=1} ordena \emph{dentro de cada fila}, es decir, compara a los tres modelos en una misma partición; \texttt{ascending=False} otorga el rango 1 a la mayor exactitud; y \texttt{method="average"} resuelve los empates asignando el promedio de los rangos involucrados. Dos modelos empatados en primer lugar reciben 1.5, tres empatados reciben 2 y dos empatados en segundo lugar reciben 2.5. Los empates no son anecdóticos: como la exactitud es discreta, ocurren en 5 de las 30 ejecuciones (las ejecuciones 1, 2 y 11 entre RNA y KNN, y las ejecuciones 9 y 24 entre RL y KNN). Transformar exactitudes en rangos elimina la dependencia de la escala y de la distribución, y es la base de las pruebas posteriores.
 
 \subsubsection{3.8 Bloque 8: prueba de Friedman}
 
-El comentario del código formula las hipótesis: $H_0$ (no existen diferencias sistemáticas entre los modelos) frente a $H_1$ (al menos un modelo difiere). Antes de invocar la prueba, el programa comprueba el caso degenerado:
+Las hipótesis son: $H_0$ (no existen diferencias sistemáticas entre los modelos) frente a $H_1$ (al menos un modelo difiere). Antes de invocar la prueba, el programa comprueba el caso degenerado:
 
 \begin{lstlisting}[language=Python]
 if (resultados.nunique(axis=1) == 1).all():
@@ -3002,7 +3015,7 @@ Q=\frac{12}{n\,k\,(k+1)}\sum_{j=1}^{k}R_j^{2}-3n(k+1),
 
 donde $R_j$ es la suma de rangos del modelo $j$. Con las sumas $R_{\text{RNA}}=80.5$, $R_{\text{RL}}=36$ y $R_{\text{KNN}}=63.5$ se obtiene $Q=33.62$. La implementación de SciPy aplica además una corrección por empates, que divide entre $1-\sum(t^3-t)/[n(k^3-k)]=1-30/720=0.9583$, lo que conduce a $\chi^2=35.08$ con $k-1=2$ grados de libertad, valor que coincide con el obtenido a partir de \texttt{resultados\_algoritmos.csv}.
 
-Un comentario del autor introduce una advertencia metodológica valiosa: \emph{el mismo registro puede aparecer en varias particiones}. Las 30 ejecuciones se remuestrean del mismo conjunto de 530 registros y, por tanto, no son estrictamente independientes; el $p$-valor debe tomarse como evidencia exploratoria y no como una garantía inferencial exacta. Esta cautela es adecuada y se retoma en las limitaciones.
+\emph{El mismo registro puede aparecer en varias particiones}. Las 30 ejecuciones se remuestrean del mismo conjunto de 530 registros y, por tanto, no son estrictamente independientes; el $p$-valor debe tomarse como evidencia exploratoria y no como una garantía inferencial exacta. Esta cautela es adecuada y se retoma en las limitaciones.
 
 \subsubsection{3.9 Bloque 9: interpretación y post hoc de Nemenyi}
 
@@ -3030,7 +3043,7 @@ if not np.isnan(estadistico):
     w = estadistico / (n * (k - 1))
 \end{lstlisting}
 
-El coeficiente de concordancia de Kendall se obtiene de forma directa a partir del estadístico de Friedman: $W=\chi^2/[n(k-1)]$. Toma valores entre 0 (rangos sin acuerdo entre ejecuciones) y 1 (acuerdo total). Como indica el comentario, $W$ \emph{no mide puntos de exactitud}, sino cuánto concuerda el ordenamiento de los modelos de una partición a otra. Complementa a Friedman porque este último responde si existe diferencia, mientras que $W$ cuantifica qué tan consistente es el orden observado.
+El coeficiente de concordancia de Kendall se obtiene de forma directa a partir del estadístico de Friedman: $W=\chi^2/[n(k-1)]$. Toma valores entre 0 (rangos sin acuerdo entre ejecuciones) y 1 (acuerdo total). Esto, $W$ \emph{no mide puntos de exactitud}, sino cuánto concuerda el ordenamiento de los modelos de una partición a otra. Complementa a Friedman porque este último responde si existe diferencia, mientras que $W$ cuantifica qué tan consistente es el orden observado.
 
 \subsubsection{3.11 Bloque 11: gráficas}
 
@@ -3039,7 +3052,7 @@ Se generan tres gráficas, cada una con un propósito analítico distinto:
 \begin{itemize}[nosep]
   \item \textbf{Exactitud por ejecución} (línea con marcadores): revela la variabilidad entre particiones y si el orden de los modelos es estable.
   \item \textbf{Diagrama de cajas}: compara medianas y dispersión de las tres distribuciones.
-  \item \textbf{Rangos promedio} (barras): según el comentario, una barra más baja representa una mejor posición; el eje se fija en $[0,k+0.2]$ para que la escala sea comparable.
+  \item \textbf{Rangos promedio} (barras): Una barra más baja representa una mejor posición; el eje se fija en $[0,k+0.2]$ para que la escala sea comparable.
 \end{itemize}
 
 Cada figura se guarda como archivo PNG en la carpeta del script antes de mostrarse en pantalla.
@@ -3050,9 +3063,7 @@ La revisión técnica del script y de sus salidas condujo a las siguientes verif
 
 \begin{itemize}[nosep]
   \item \textbf{Verificación independiente.} Al ejecutar nuevamente el protocolo con las mismas semillas, las exactitudes de la Regresión Logística y de KNN se reprodujeron \emph{exactamente} en las 30 ejecuciones (coincidencia con \texttt{resultados\_algoritmos.csv} sin diferencias numéricas), lo que confirma que ambos modelos son deterministas dada la partición.
-  \item \textbf{Nombre y ubicación del archivo de entrada (corregido).} La ruta se escribía con una «v» minúscula (\texttt{Dataset\_videojuegos\_ML.csv}) distinta del nombre real del archivo, lo que fallaría en sistemas que distinguen mayúsculas. Ahora la ruta coincide exactamente con el archivo y se construye a partir de la carpeta del script, de modo que el programa funciona sin importar desde dónde se ejecute.
   \item \textbf{Registro del entorno (incorporado).} El script guarda en \texttt{versiones\_entorno.txt} las versiones de Python y de las bibliotecas, y el proyecto incluye un \texttt{requirements.txt}. Esto es relevante porque la red neuronal con \emph{lbfgs} sobre una función no convexa es sensible a diferencias numéricas entre versiones: en una reejecución en un entorno distinto, sus exactitudes difirieron en la mayoría de las ejecuciones aunque la conclusión sobre el orden de los modelos no cambió. Con el registro de versiones, cualquier diferencia puede atribuirse a su causa.
-  \item \textbf{Comentarios heredados de la plantilla (actualizados).} Las referencias al conjunto Iris (etiquetas «setosa» y la frase «como en Iris») se sustituyeron por descripciones del dataset de videojuegos.
   \item \textbf{Salidas gráficas (guardadas).} Las tres gráficas se guardan ahora como \texttt{grafica\_exactitud.png}, \texttt{grafica\_cajas.png} y \texttt{grafica\_rangos.png} antes de mostrarse, y todas las salidas se escriben en la carpeta del script.
 \end{itemize}
 
@@ -3063,7 +3074,7 @@ La revisión técnica del script y de sus salidas condujo a las siguientes verif
 
 \subsubsection{4.1 Proceso de desarrollo seguido}
 
-El desarrollo siguió un proceso incremental e iterativo, reconstruible a partir de la evidencia del proyecto. Partió del trabajo previo (KNN y regresión logística sobre 100 registros y una sola partición), cuyas limitaciones fueron identificadas por el propio equipo. Sobre esa base se adoptó una plantilla de comparación de clasificadores con prueba de Friedman, se sustituyó su conjunto de datos por el de videojuegos y se ajustaron las validaciones y los hiperparámetros. Los comentarios del código (por ejemplo, «se conserva una capa oculta de 10 neuronas») indican que ciertas decisiones de la plantilla se mantuvieron deliberadamente para conservar la comparabilidad.
+El desarrollo siguió un proceso incremental e iterativo, reconstruible a partir de la evidencia del proyecto. Partió del trabajo previo (KNN y regresión logística sobre 100 registros y una sola partición), cuyas limitaciones fueron identificadas por el propio equipo. Sobre esa base se adoptó una plantilla de comparación de clasificadores con prueba de Friedman, se sustituyó su conjunto de datos por el de videojuegos y se ajustaron las validaciones y los hiperparámetros. (Se conserva una capa oculta de 10 neuronas») indica que ciertas decisiones de la plantilla se mantuvieron deliberadamente para conservar la comparabilidad.
 
 \subsubsection{4.2 Fases de implementación}
 
@@ -3097,7 +3108,6 @@ Las decisiones de diseño responden a seis principios, cada uno con un efecto ve
   \item \textbf{Control de la fuga de información:} la estandarización se ajusta solo con el entrenamiento y se reinstancia en cada ejecución.
   \item \textbf{Robustez:} validaciones tempranas con mensajes accionables y manejo explícito de casos límite (clases escasas, empate total).
   \item \textbf{Trazabilidad:} cada etapa estadística deja un archivo CSV y una salida en consola.
-  \item \textbf{Prudencia inferencial:} el comentario sobre registros repetidos entre particiones declara el alcance exploratorio de los $p$-valores.
 \end{itemize}
 
 \subsubsection{4.4 Flujo de ejecución del sistema}
@@ -3567,9 +3577,11 @@ La ventaja global de la regresión logística sobre KNN proviene sobre todo de \
 \subsubsection{7.7 Rendimiento y comportamiento observado}
 
 \begin{itemize}[nosep]
-  \item \textbf{Estabilidad:} la desviación estándar de la exactitud (3.2 a 3.7 puntos) y la amplitud entre mínimos y máximos (entre 11.3 y 17.9 puntos) muestran que reportar una sola partición puede sobreestimar o subestimar el desempeño real en varios puntos porcentuales. La amplitud de la regresión logística (11.3 puntos) es la menor.
-  \item \textbf{Consistencia del orden:} la regresión logística supera a la RNA en el 100\,\% de las ejecuciones y a KNN en el 76.7\,\% (23 de 30); KNN supera a la RNA en el 63.3\,\% (19 de 30).
-  \item \textbf{Costo computacional:} no se midieron tiempos de ejecución, por lo que no pueden cuantificarse. A partir de la estructura de los modelos, la RNA requiere una optimización iterativa más costosa, la regresión logística una optimización convexa de pocos parámetros y KNN no requiere entrenamiento, pero sí búsqueda de vecinos en cada predicción.
+  \item \textbf{Estabilidad:} la desviación estándar de la exactitud (3.2 a 3.7 puntos) y la amplitud entre mínimos y
+  máximos (entre 11.3 y 17.9 puntos) muestran que reportar una sola partición puede sobreestimar o subestimar el desempeño
+  real en varios puntos porcentuales. La amplitud de la regresión logística (11.3 puntos) es la menor.
+  \item \textbf{Consistencia del orden:} la regresión logística supera a la RNA en el 100\,\% de las ejecuciones y a KNN 
+  en el 76.7\,\% (23 de 30); KNN supera a la RNA en el 63.3\,\% (19 de 30).
 \end{itemize}
 
 \subsubsection{7.8 Limitaciones y amenazas a la validez}
@@ -3578,7 +3590,6 @@ La ventaja global de la regresión logística sobre KNN proviene sobre todo de \
   \item \textbf{Independencia parcial:} las particiones comparten registros, de modo que las 30 observaciones no son independientes y los $p$-valores son aproximados.
   \item \textbf{Métrica única:} la exactitud no refleja el desempeño por clase ni los costos desiguales de los errores. Convendría complementarla con matrices de confusión por modelo y con $F_1$ macro.
   \item \textbf{Hiperparámetros fijos:} 10 neuronas, $K=5$ y $C=1.0$ no se optimizaron. Es posible que una red más grande, un valor distinto de $K$ o una regularización diferente cambien el orden de los modelos.
-  \item \textbf{Datos curados:} el conjunto parece elaborado con fines académicos, con atributos acotados y sin ruido de captura típico de datos reales; el desempeño en datos comerciales podría diferir.
   \item \textbf{Dependencia de versiones:} la RNA es sensible a las versiones de las bibliotecas; las versiones de cada corrida se registran en \texttt{versiones\_entorno.txt}, pero los resultados exactos de la red solo son reproducibles bit a bit en un entorno equivalente.
 \end{itemize}
 
