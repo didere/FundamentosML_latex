@@ -55,6 +55,8 @@
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.16}
 \usetikzlibrary{babel}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit}
+\usepgfplotslibrary{statistics}
 
 % ============================================================
 %  TABLAS Y LISTAS
@@ -258,6 +260,8 @@ utilizar? \hyperref[quuxe9-tuxe9cnica-conviene-utilizar]{20}}
 \hyperref[doc2]{Documentación del codigo de regresión logistica}
 
 \hyperref[doc3]{Documentación del código de regresión logística multiclase (One-vs-Rest)}
+
+\hyperref[sec:pi]{Documentación del Proyecto Integrador (p22): comparación de RNA, Regresión Logística y KNN}
 
 \newpage
 \section{INVESTIGACIÓN DE OUTLIERS ,CUARTILES, PUNTUACIÓN Z,
@@ -2527,4 +2531,1134 @@ Exactitud obtenida &
   \item Dado el tamaño reducido del conjunto de prueba (20 casos, con solo 2 de RPG) y la evaluación sobre una única partición, la superioridad de KNN observada aquí no puede generalizarse sin evidencia adicional.
   \item Como trabajo futuro se sugiere probar otros valores de $K$ y aplicar validación cruzada para comparar ambos modelos con más casos.
 \end{itemize}
+
+% ============================================================
+%  PROYECTO INTEGRADOR (p22_ProyectoIntegrador)
+%  Comparación estadística de RNA, Regresión Logística y KNN
+% ============================================================
+\newpage
+\section{Proyecto Integrador: comparación estadística de RNA, Regresión Logística y KNN en la clasificación del género de videojuegos}\label{sec:pi}
+
+\begin{center}
+{\large Universidad Autónoma de Tamaulipas\par}
+{\large Ingeniería en Ciencia de Datos e Inteligencia Artificial\par}
+{\large Unidad: Fundamentos de Machine Learning\par}
+\vspace{0.3cm}
+\begin{tabular}{rl}
+\textbf{Código del proyecto:} & \texttt{p22\_ProyectoIntegrador} \\
+\textbf{Estudiantes:} & Juan Carlos Méndez Gómez \\
+                      & Gianncarlo Martinez \\
+                      & Juan Carlos Banda Hernandez \\
+\textbf{Grado y Grupo:} & 3 R \\
+\textbf{Docente:} & Garcia Ruiz Alejandro Humberto \\
+\end{tabular}
+\end{center}
+
+\vspace{0.3cm}
+\hrule
+\vspace{0.4cm}
+
+Esta sección documenta el Proyecto Integrador de la unidad de Fundamentos de Machine Learning. El trabajo constituye la continuación metodológica del proyecto descrito en la sección \emph{Proyectos}, en el cual se comparó KNN con Regresión Logística sobre una única partición de 100 registros. En aquella ocasión se concluyó que la superioridad observada no podía generalizarse y se propuso, como trabajo futuro, evaluar los modelos con más casos y con validación repetida. El presente proyecto atiende esa recomendación: amplía el conjunto de datos a 530 registros, incorpora una red neuronal artificial como tercer modelo, repite el experimento en 30 particiones estratificadas y sustituye la comparación puntual por una inferencia estadística no paramétrica (prueba de Friedman, post hoc de Nemenyi y coeficiente $W$ de Kendall).
+
+\paragraph*{Resumen de los resultados principales.} Sobre 30 particiones independientes en proporción 80/20, la Regresión Logística obtuvo la mayor exactitud media (84.69\,\%), seguida de KNN (81.92\,\%) y de la red neuronal artificial (79.53\,\%). La prueba de Friedman detectó diferencias globales significativas ($\chi^2 = 35.08$, $p \approx 2.4\times10^{-8}$) y el post hoc de Nemenyi mostró que la Regresión Logística supera a los otros dos modelos, mientras que KNN y la red neuronal no se distinguen entre sí con $\alpha = 0.05$. Los errores se concentran en la frontera entre los géneros \emph{Carreras} y \emph{Deportes}.
+
+% ============================================================
+%  1. INTRODUCCIÓN AL PROYECTO
+% ============================================================
+\subsection{1. Introducción al Proyecto}\label{pi:intro}
+
+\subsubsection{1.1 Objetivo general}
+
+Comparar, mediante un protocolo experimental repetible y un análisis estadístico no paramétrico, el desempeño de tres clasificadores supervisados (red neuronal artificial, regresión logística y K vecinos más cercanos) en la tarea de predecir el género de un videojuego a partir de seis atributos numéricos, determinando si las diferencias de exactitud observadas entre ellos son sistemáticas o atribuibles a la variabilidad de la partición de datos.
+
+\subsubsection{1.2 Objetivos específicos}
+
+\begin{itemize}[nosep]
+  \item Validar de manera automática la integridad del conjunto de datos (estructura, tipos, valores finitos, etiquetas y número de ejemplos por clase) antes de cualquier entrenamiento.
+  \item Generar 30 particiones estratificadas reproducibles y evaluar los tres modelos sobre exactamente los mismos registros de entrenamiento y prueba en cada una.
+  \item Evitar la fuga de información (\emph{data leakage}) estandarizando los atributos con estadísticos calculados únicamente a partir del conjunto de entrenamiento.
+  \item Resumir el desempeño mediante estadística descriptiva (media, mediana, desviación estándar, mínimo y máximo) y mediante rangos por ejecución.
+  \item Contrastar la hipótesis de igualdad de desempeño con la prueba de Friedman, identificar los pares distintos con el post hoc de Nemenyi y medir la concordancia de los rangos con el coeficiente $W$ de Kendall.
+  \item Interpretar los resultados y derivar recomendaciones aplicables a la selección de modelos.
+\end{itemize}
+
+\subsubsection{1.3 Problema que se busca resolver}
+
+El proyecto aborda dos problemas de naturaleza distinta pero complementaria.
+
+El primero es un \textbf{problema de clasificación multiclase}: dado un videojuego descrito por su intensidad de acción, complejidad de historia, necesidad de estrategia, habilidad requerida, competitividad y grado de exploración del mundo, determinar a cuál de cinco géneros pertenece (Acción, Carreras, Deportes, Estrategia o RPG). Formalmente, se busca una función $f:\mathbb{R}^{6}\rightarrow\{\text{Acción},\text{Carreras},\text{Deportes},\text{Estrategia},\text{RPG}\}$ aprendida a partir de ejemplos etiquetados.
+
+El segundo es un \textbf{problema metodológico}: determinar si un modelo es realmente mejor que otro. En el proyecto anterior, la evaluación sobre una sola partición de 20 casos arrojó 100\,\% para KNN y 90\,\% para Regresión Logística, pero esa diferencia dependía de qué registros cayeron en el conjunto de prueba. Reportar una única exactitud no permite distinguir una ventaja genuina de una coincidencia favorable. Por ello, el proyecto trata la exactitud como una variable aleatoria, observa su distribución a lo largo de 30 particiones y aplica pruebas de hipótesis diseñadas para comparar clasificadores sin suponer normalidad.
+
+\subsubsection{1.4 Contexto}
+
+\paragraph*{Contexto académico.} El proyecto se desarrolla en la unidad de Fundamentos de Machine Learning de la Ingeniería en Ciencia de Datos e Inteligencia Artificial de la Universidad Autónoma de Tamaulipas. Integra contenidos vistos a lo largo del curso y documentados en este mismo portafolio: estandarización y prevención de fuga de datos (secciones de investigación sobre \emph{Estandarizar} y \emph{Data Leak}), KNN, regresión logística (incluida su versión multiclase) y métricas derivadas del desempeño de un clasificador.
+
+\paragraph*{Contexto del dominio.} La clasificación de videojuegos por género es una necesidad real en tiendas digitales, motores de recomendación y estudios de desarrollo, donde un catálogo extenso requiere metadatos consistentes. El conjunto de datos del proyecto describe cada título mediante puntuaciones enteras en una escala de 1 a 100, sin valores faltantes ni registros duplicados, lo que indica un conjunto elaborado o curado con fines académicos; el procedimiento de obtención de los datos no está documentado en los archivos del proyecto.
+
+\paragraph*{Origen del código.} El programa se construyó a partir de una plantilla genérica de comparación de clasificadores concebida originalmente para el conjunto Iris y fue adaptado al dataset de videojuegos. La adaptación implicó cambiar la fuente de datos, ajustar la validación a cinco clases y seis atributos, actualizar los comentarios heredados de la plantilla (que aún mencionaban etiquetas de Iris) y mantener intacta la estructura experimental, lo cual favorece la comparabilidad con otros trabajos que usen la misma plantilla.
+
+% ============================================================
+%  2. DESCRIPCIÓN GENERAL DE LA SOLUCIÓN
+% ============================================================
+\subsection{2. Descripción General de la Solución}\label{pi:solucion}
+
+\subsubsection{2.1 Arquitectura del sistema}
+
+La solución es un \emph{pipeline} secuencial implementado en un único script de Python (\texttt{Main.py}) organizado en doce bloques numerados del 0 al 11. Aunque no se divide en archivos o clases, su estructura es modular: cada bloque recibe como entrada los objetos producidos por el anterior y entrega una salida bien delimitada. La Figura~\ref{fig:pi-arquitectura} muestra la arquitectura lógica en seis capas.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  capa/.style={draw, rounded corners=3pt, fill=white, text width=12.2cm, align=center, inner sep=5pt, font=\small},
+  modelo/.style={draw, rounded corners=3pt, fill=white, text width=3.5cm, align=center, inner sep=4pt, font=\footnotesize},
+  flecha/.style={-{Stealth[length=2.2mm]}, thick},
+  node distance=6mm
+]
+\node[capa] (datos) {\textbf{Capa de datos} \\ \texttt{Dataset\_Videojuegos\_ML.csv}: 530 registros, 6 atributos, 1 clase};
+\node[capa, below=of datos] (valid) {\textbf{Capa de validación} (bloque 2) \\ estructura, etiquetas, conversión numérica, valores finitos, mínimo de ejemplos por clase};
+\node[text width=11.6cm, align=center, font=\small, below=9mm of valid] (exp) {\textbf{Capa experimental} (bloques 3 y 4): 30 ejecuciones \\ partición estratificada 80/20 $\rightarrow$ estandarización (ajustada en entrenamiento) $\rightarrow$ entrenamiento, predicción y exactitud};
+\node[modelo, below=4mm of exp] (rl) {Regresión \\ logística};
+\node[modelo, left=3mm of rl] (rna) {RNA \\ MLP (10 neuronas)};
+\node[modelo, right=3mm of rl] (knn) {KNN \\ ($K=5$, euclidiana)};
+\node[draw, rounded corners=3pt, fit=(exp)(rna)(knn), inner sep=5pt] (blk) {};
+\node[capa, below=of blk] (cons) {\textbf{Capa de consolidación} (bloques 5 a 7) \\ tabla de exactitudes $30\times3$, estadística descriptiva y rangos por ejecución};
+\node[capa, below=of cons] (inf) {\textbf{Capa inferencial} (bloques 8 a 10) \\ prueba de Friedman $\rightarrow$ post hoc de Nemenyi (si $p<\alpha$) $\rightarrow$ $W$ de Kendall};
+\node[capa, below=of inf] (sal) {\textbf{Capa de salida} (bloques 5 a 7, 9 y 11) \\ 4 archivos \texttt{.csv}, impresión en consola y 3 gráficas};
+\draw[flecha] (datos) -- (valid);
+\draw[flecha] (valid) -- (blk);
+\draw[flecha] (blk) -- (cons);
+\draw[flecha] (cons) -- (inf);
+\draw[flecha] (inf) -- (sal);
+\end{tikzpicture}
+\caption{Arquitectura lógica del sistema en seis capas.}
+\label{fig:pi-arquitectura}
+\end{figure}
+
+\subsubsection{2.2 Componentes principales}
+
+La Tabla~\ref{tab:pi-bloques} resume los bloques del script, su responsabilidad y el producto que entregan a los siguientes.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Bloques funcionales de \texttt{Main.py}}
+\label{tab:pi-bloques}
+\begin{tabular}{c p{3.1cm} p{5.3cm} p{4.6cm}}
+\toprule
+\textbf{Bloque} & \textbf{Nombre} & \textbf{Responsabilidad} & \textbf{Producto} \\
+\midrule
+0  & Importación de librerías y registro del entorno & Carga de NumPy, pandas, matplotlib, SciPy, scikit-learn y scikit-posthocs; guarda las versiones usadas. & \texttt{versiones\_entorno.txt} \\
+1  & Configuración & Define número de ejecuciones, proporción de prueba, nivel de significancia y número de vecinos. & Cuatro parámetros \\
+2  & Carga y validación & Lee el CSV como texto, separa atributos y clase, verifica integridad y cuenta registros por clase. & \texttt{X}, \texttt{y}, \texttt{n\_clases} \\
+3  & Listas de resultados & Crea tres listas paralelas, una por modelo. & Estructuras vacías \\
+4  & Ejecuciones & Ciclo de 30 iteraciones: partición, estandarización, entrenamiento y evaluación de los tres modelos. & 90 exactitudes \\
+5  & Tabla de resultados & Convierte las listas en un \texttt{DataFrame} indexado por ejecución y lo exporta. & \texttt{resultados\_algoritmos.csv} \\
+6  & Estadística descriptiva & Calcula media, mediana, desviación estándar muestral, mínimo y máximo. & \texttt{estadistica\_descriptiva.csv} \\
+7  & Rangos & Ordena los modelos dentro de cada ejecución y promedia los rangos. & \texttt{rangos\_algoritmos.csv} \\
+8  & Prueba de Friedman & Contrasta la igualdad global de desempeño. & Estadístico y $p$-valor \\
+9  & Post hoc de Nemenyi & Compara por pares cuando Friedman es significativa. & \texttt{resultados\_posthoc.csv} \\
+10 & $W$ de Kendall & Mide la concordancia de los rangos entre ejecuciones. & Coeficiente $W$ \\
+11 & Gráficas & Línea de exactitud, diagrama de cajas y barras de rangos promedio; se guardan en PNG. & Tres archivos \texttt{.png} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{2.3 Tecnologías y herramientas utilizadas}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Tecnologías empleadas y rol de cada una en el proyecto}
+\label{tab:pi-tecnologias}
+\begin{tabular}{p{3.4cm} p{4.0cm} p{7.9cm}}
+\toprule
+\textbf{Herramienta} & \textbf{Elementos usados} & \textbf{Rol en el proyecto} \\
+\midrule
+Python & Lenguaje base & Implementación íntegra del experimento. \\
+NumPy & \texttt{isfinite}, \texttt{nan}, \texttt{isnan} & Verificación de valores finitos y representación del caso indefinido cuando todos los modelos empatan. \\
+pandas & \texttt{read\_csv}, \texttt{to\_numeric}, \texttt{value\_counts}, \texttt{rank}, \texttt{to\_csv} & Lectura de datos, conversión de tipos, conteo por clase, cálculo de rangos y exportación de tablas. \\
+scikit-learn & \texttt{train\_test\_split}, \texttt{StandardScaler}, \texttt{MLPClassifier}, \texttt{LogisticRegression}, \texttt{KNeighborsClassifier}, \texttt{accuracy\_score} & Partición estratificada, preprocesamiento, los tres clasificadores y la métrica de evaluación. \\
+SciPy & \texttt{friedmanchisquare} & Prueba global de Friedman. \\
+scikit-posthocs & \texttt{posthoc\_nemenyi\_friedman} & Comparaciones por pares con la prueba de Nemenyi. \\
+matplotlib & \texttt{plot}, \texttt{boxplot}, \texttt{bar} & Visualización de resultados. \\
+Excel / editor de CSV & --- & Consulta y verificación manual de las tablas exportadas. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+En cada corrida, el script guarda las versiones de Python y de las bibliotecas en un archivo de texto (\texttt{versiones\_entorno.txt}), y el proyecto incluye un \texttt{requirements.txt} con las dependencias. Las consideraciones de reproducibilidad se analizan en la subsección~\ref{pi:repro}.
+
+\subsubsection{2.4 Archivos que integran el proyecto}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Archivos del proyecto \texttt{p22\_ProyectoIntegrador}}
+\label{tab:pi-archivos}
+\begin{tabular}{p{5.6cm} p{9.7cm}}
+\toprule
+\textbf{Archivo} & \textbf{Contenido} \\
+\midrule
+\texttt{Main.py} & Script con la totalidad del experimento (12 bloques comentados). \\
+\texttt{Dataset\_Videojuegos\_ML.csv} & Dataset de entrada: 530 registros, seis atributos numéricos y la columna de clase \texttt{Genero\_Videojuego}. \\
+\texttt{resultados\_algoritmos.csv} & Exactitud de RNA, RL y KNN en las 30 ejecuciones (30 filas, sin redondeo). \\
+\texttt{estadistica\_descriptiva.csv} & Media, mediana, desviación, mínimo y máximo por modelo. \\
+\texttt{rangos\_algoritmos.csv} & Rango de cada modelo en cada ejecución (1 = mejor; empates promediados). \\
+\texttt{resultados\_posthoc.csv} & Matriz simétrica de $p$-valores de Nemenyi. \\
+\texttt{grafica\_exactitud.png}\newline \texttt{grafica\_cajas.png}\newline \texttt{grafica\_rangos.png} & Las tres gráficas del bloque 11, guardadas automáticamente. \\
+\texttt{versiones\_entorno.txt} & Versiones de Python y bibliotecas de la corrida. \\
+\texttt{requirements.txt} & Dependencias necesarias para ejecutar el proyecto. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{2.5 Relación entre los módulos}
+
+La dependencia entre bloques es estrictamente secuencial y de flujo de datos, sin ciclos salvo el bucle de ejecuciones del bloque 4:
+
+\begin{itemize}[nosep]
+  \item Los bloques 1 y 2 producen los objetos \texttt{X}, \texttt{y} y \texttt{n\_clases}, que el bloque 4 consume para particionar, escalar y entrenar. Los parámetros \texttt{porcentaje\_prueba} y \texttt{n\_vecinos} del bloque 1 gobiernan tanto la partición como las verificaciones de factibilidad de KNN.
+  \item El bloque 4 llena las tres listas creadas en el bloque 3; el bloque 5 las convierte en el \texttt{DataFrame} \texttt{resultados}, que es la \textbf{única fuente de verdad} de los bloques 6 a 9.
+  \item El bloque 7 calcula \texttt{rangos\_promedio}, objeto reutilizado en el bloque 9 para indicar cuál de dos algoritmos con diferencia significativa quedó mejor ubicado.
+  \item El bloque 8 produce \texttt{estadistico} y \texttt{p\_valor}. El segundo decide si el bloque 9 se ejecuta; el primero se reutiliza en el bloque 10 para calcular $W$, de modo que una única prueba alimenta dos indicadores.
+  \item El bloque 11 consume \texttt{resultados} y \texttt{rangos\_promedio} para generar las tres gráficas.
+\end{itemize}
+
+% ============================================================
+%  3. ANÁLISIS DETALLADO DEL CÓDIGO
+% ============================================================
+\subsection{3. Análisis Detallado del Código}\label{pi:codigo}
+
+El script no define clases ni funciones propias: es un programa procedural cuyas unidades lógicas son los bloques numerados. Esta decisión es coherente con su propósito (un experimento que se ejecuta de principio a fin una sola vez) y con la naturaleza de plantilla del código. A continuación se analiza cada bloque, interpretando también los comentarios del autor, que en este proyecto cumplen una función documental: explican no solo \emph{qué} hace cada instrucción sino \emph{por qué} se eligió.
+
+\subsubsection{3.1 Bloque 0: importación de librerías y registro del entorno}
+
+Cada importación va acompañada de un comentario que declara su uso concreto. Tres de ellos revelan decisiones de diseño relevantes:
+
+\begin{itemize}[nosep]
+  \item \texttt{np.nan} se usa para representar un resultado \emph{indefinido} cuando los tres modelos empatan en todas las ejecuciones. Esto anticipa un caso límite estadístico: la prueba de Friedman no puede calcularse si no hay variación entre los modelos en ninguna fila.
+  \item \texttt{scikit-posthocs} se importa exclusivamente para la prueba de Nemenyi, lo que subraya que el post hoc es condicional: solo se aplica si Friedman detecta una diferencia global.
+  \item \texttt{StandardScaler} se documenta como un transformador que aprende media y desviación estándar del entrenamiento y las aplica al conjunto de prueba, anticipando la prevención de fuga de información.
+\end{itemize}
+
+Tras las importaciones, el script imprime y guarda en \texttt{versiones\_entorno.txt} las versiones de Python, NumPy, pandas, SciPy, scikit-learn, scikit-posthocs y matplotlib. Su finalidad es dejar constancia del entorno en que se obtuvieron los resultados (véase la subsección~\ref{pi:repro}).
+
+\subsubsection{3.2 Bloque 1: configuración del experimento}
+
+La configuración reúne en un solo lugar los cuatro parámetros que gobiernan el experimento, además de la ruta del archivo:
+
+\begin{lstlisting}[language=Python]
+ruta_csv = os.path.join(carpeta, "Dataset_Videojuegos_ML.csv")
+n_ejecuciones = 30
+porcentaje_prueba = 0.20
+alfa = 0.05
+n_vecinos = 5
+\end{lstlisting}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Parámetros de configuración y su justificación}
+\label{tab:pi-config}
+\begin{tabular}{p{3.3cm} c p{9.3cm}}
+\toprule
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Interpretación y efecto} \\
+\midrule
+\texttt{n\_ejecuciones} & 30 & Número de particiones estratificadas con semillas 1 a 30. El comentario lo presenta como una cantidad práctica para observar la variación de la exactitud y menciona el teorema del límite central, que respalda la aproximación normal de las medias muestrales cuando hay suficientes observaciones independientes. Debe notarse que esa justificación sustenta la \emph{descripción} de la variabilidad, no la prueba de Friedman, que no requiere normalidad. \\
+\texttt{porcentaje\_prueba} & 0.20 & Proporción 80/20 entre entrenamiento y prueba. Con 530 registros se obtienen 424 de entrenamiento y 106 de prueba, de modo que cada acierto vale $1/106\approx0.0094$. \\
+\texttt{alfa} & 0.05 & Umbral de significancia común para Friedman y para cada comparación de Nemenyi. \\
+\texttt{n\_vecinos} & 5 & Número de vecinos que consulta KNN. Un valor impar reduce, aunque no elimina, los empates en la votación. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{3.3 Bloque 2: carga y validación del dataset}
+
+Este bloque implementa programación defensiva con el principio de \emph{fallar rápido}: ante cualquier anomalía lanza un \texttt{ValueError} con un mensaje que indica qué ocurrió y cómo corregirlo. La lectura se realiza con dos opciones deliberadas:
+
+\begin{lstlisting}[language=Python]
+instancia = pd.read_csv(
+    ruta_csv,
+    dtype=str,
+    keep_default_na=False
+)
+\end{lstlisting}
+
+\begin{itemize}[nosep]
+  \item \texttt{dtype=str} lee todo como texto. Así, la conversión a número queda bajo control explícito del programador y las celdas problemáticas no se transforman silenciosamente.
+  \item \texttt{keep\_default\_na=False} evita que pandas interprete cadenas como «NA» como valores perdidos, conservando etiquetas legítimas. Los campos vacíos se revisan después de forma explícita.
+\end{itemize}
+
+La separación entre atributos y clase se apoya en una convención: la \textbf{última columna} es la clase.
+
+\begin{lstlisting}[language=Python]
+X_original = instancia.iloc[:, :-1]
+y = instancia.iloc[:, -1].str.strip()
+X = X_original.apply(pd.to_numeric, errors="coerce")
+\end{lstlisting}
+
+\texttt{iloc[:, :-1]} toma todas las filas y todas las columnas excepto la última; \texttt{str.strip()} elimina espacios accidentales en las etiquetas; y \texttt{errors="coerce"} convierte en \texttt{NaN} lo que no sea numérico, lo que permite localizar la columna defectuosa. Se conserva \texttt{X\_original} (el texto) para poder mostrar ejemplos del valor erróneo en el mensaje de error:
+
+\begin{lstlisting}[language=Python]
+for columna in X.columns:
+    valores_invalidos = ~np.isfinite(X[columna].to_numpy(dtype=float))
+    if valores_invalidos.any():
+        ejemplos = X_original.loc[valores_invalidos, columna].head(3).tolist()
+        raise ValueError(
+            f"El atributo '{columna}' contiene valores no numéricos, "
+            f"vacíos o infinitos. Ejemplos: {ejemplos!r}"
+        )
+\end{lstlisting}
+
+La Tabla~\ref{tab:pi-validaciones} sintetiza las siete verificaciones del bloque y el fallo que cada una previene.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Verificaciones de integridad del bloque 2}
+\label{tab:pi-validaciones}
+\begin{tabular}{c p{5.2cm} p{8.2cm}}
+\toprule
+\textbf{N.º} & \textbf{Condición que se rechaza} & \textbf{Problema que previene} \\
+\midrule
+1 & CSV sin registros & Ejecución sobre un conjunto vacío. \\
+2 & Menos de dos columnas & Falta de atributos o de clase; el mensaje sugiere además probar \texttt{sep=';'} si el separador es punto y coma. \\
+3 & Etiquetas de clase vacías & Registros sin clase, que contaminarían el conteo y la estratificación. \\
+4 & Atributos no numéricos, vacíos o infinitos & Errores en el escalado o en el entrenamiento de los modelos, que exigen números finitos. \\
+5 & Menos de dos clases & Un problema de clasificación sin clases que distinguir. \\
+6 & Alguna clase con un solo registro & Imposibilidad de estratificar: la clase no puede repartirse entre entrenamiento y prueba. \\
+7 & (En el ciclo) clases ausentes en alguno de los conjuntos o menos ejemplos de entrenamiento que vecinos & Particiones inválidas para evaluar o para ejecutar KNN. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Finalmente, \texttt{value\_counts()} cuenta los registros por clase y el programa imprime el resumen del conjunto (530 registros, 6 atributos, 5 clases), lo que sirve como primera evidencia de que la lectura fue correcta.
+
+\subsubsection{3.4 Bloques 3 y 4: ciclo de ejecuciones}
+
+El bloque 3 crea tres listas vacías (\texttt{resultados\_rna}, \texttt{resultados\_rl}, \texttt{resultados\_knn}). El comentario señala la propiedad esencial: \emph{la posición $i$ de las tres listas corresponde a la misma partición}. Esa alineación es la que permite un \textbf{diseño de bloques completos} (cada partición es un bloque en el que se miden los tres tratamientos), requisito de la prueba de Friedman.
+
+\paragraph*{Partición estratificada y semilla.} Dentro del ciclo \texttt{for i in range(n\_ejecuciones)}, la semilla es \texttt{i + 1}:
+
+\begin{lstlisting}[language=Python]
+semilla = i + 1
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=porcentaje_prueba,
+    stratify=y,
+    random_state=semilla
+)
+\end{lstlisting}
+
+La estratificación conserva en ambos conjuntos la proporción de cada género, aspecto importante porque las clases no están balanceadas (de 80 a 130 registros). Las semillas consecutivas hacen el experimento repetible y distinguible: otra persona que ejecute el script obtendrá las mismas particiones. En el conjunto de prueba de 106 registros, la estratificación produce aproximadamente 26 de Acción, 16 de Carreras, 20 de Deportes, 21 de Estrategia y 23 de RPG, cifras que coinciden con los totales de las matrices de confusión agregadas de la sección de resultados.
+
+\paragraph*{Verificaciones dentro del ciclo.} Aun con la validación previa, el programa revisa en cada iteración que ninguna clase haya quedado fuera del entrenamiento o de la prueba (\texttt{y\_train.nunique() < n\_clases}) y que haya al menos tantos ejemplos de entrenamiento como vecinos. El comentario explica la razón: con clases muy escasas, la asignación de registros enteros puede dejar una clase sin representantes. En este dataset estas condiciones nunca se activan, pero protegen la reutilización de la plantilla con otros datos.
+
+\paragraph*{Estandarización sin fuga de información.}
+
+\begin{lstlisting}[language=Python]
+scaler = StandardScaler()
+X_train = scaler.fit_transform(X_train)
+X_test = scaler.transform(X_test)
+\end{lstlisting}
+
+La estandarización transforma cada atributo en $z=(x-\mu)/\sigma$. El punto crítico es que $\mu$ y $\sigma$ se estiman \textbf{solo con el entrenamiento} (\texttt{fit\_transform}) y después se \emph{aplican} al conjunto de prueba (\texttt{transform}). Si los estadísticos se calcularan con todos los datos, la prueba influiría en la transformación y la exactitud sería optimista; es el fenómeno descrito en la sección \hyperref[data-leak]{Data Leak} de este portafolio. Además, el escalador se reinstancia en cada ejecución, de modo que ninguna partición hereda estadísticos de otra.
+
+La estandarización es indispensable para dos de los tres modelos. KNN calcula distancias euclidianas, que serían dominadas por los atributos de mayor varianza si no se igualan las escalas; la red neuronal y la regresión logística, optimizadas con \emph{lbfgs}, convergen de forma más estable cuando los atributos tienen una escala comparable. Esto contrasta con el proyecto anterior, en el que no se escaló al considerar que los atributos compartían una escala similar de 1 a 100.
+
+\paragraph*{Modelo 1: red neuronal artificial.}
+
+\begin{lstlisting}[language=Python]
+modelo_rna = MLPClassifier(
+    hidden_layer_sizes=(10,),
+    activation="relu",
+    solver="lbfgs",
+    max_iter=10000,
+    random_state=semilla
+)
+modelo_rna.fit(X_train, y_train)
+pred_rna = modelo_rna.predict(X_test)
+accuracy_rna = accuracy_score(y_test, pred_rna)
+resultados_rna.append(accuracy_rna)
+\end{lstlisting}
+
+Se trata de un perceptrón multicapa con \textbf{una capa oculta de 10 neuronas} y activación ReLU. Con seis entradas y cinco clases, la arquitectura es $6\rightarrow10\rightarrow5$ y tiene $(6\cdot10+10)+(10\cdot5+5)=125$ parámetros ajustables. La capa de salida emplea softmax, que transforma las cinco puntuaciones en probabilidades. Las decisiones de diseño más relevantes son:
+
+\begin{itemize}[nosep]
+  \item \textbf{Solver \texttt{lbfgs}:} método cuasi-Newton de memoria limitada, adecuado para conjuntos pequeños como este (424 ejemplos de entrenamiento), donde suele converger más rápido y de forma más estable que los métodos estocásticos.
+  \item \textbf{\texttt{max\_iter=10000}:} límite holgado de iteraciones para que el optimizador alcance la convergencia en lugar de detenerse prematuramente.
+  \item \textbf{\texttt{random\_state=semilla}:} fija la inicialización aleatoria de los pesos, haciendo reproducible el entrenamiento. Dado que la función de pérdida de una red es no convexa, la inicialización influye en el resultado, por lo que cambiar la semilla de cada ejecución también introduce variabilidad legítima del modelo.
+  \item \textbf{Hiperparámetros por defecto:} no se especifica regularización, por lo que se aplica la penalización L2 predeterminada de la biblioteca ($\alpha=10^{-4}$).
+\end{itemize}
+
+\paragraph*{Modelo 2: regresión logística.}
+
+\begin{lstlisting}[language=Python]
+modelo_rl = LogisticRegression(
+    solver="lbfgs",
+    C=1.0,
+    max_iter=2000
+)
+\end{lstlisting}
+
+El comentario del código indica que el modelo estima probabilidades de pertenencia a las clases y elige la más probable. El parámetro \texttt{C} controla la regularización (un valor menor implica penalización más fuerte); aquí se usa el valor neutro $C=1.0$. Con el solver \emph{lbfgs} y más de dos clases, las versiones recientes de scikit-learn ajustan una formulación \textbf{multinomial} (softmax) con un vector de coeficientes por clase, es decir, $6\cdot5+5=35$ parámetros. Esta formulación difiere de la estrategia \emph{uno contra todos} implementada manualmente en el proyecto anterior y en la sección de regresión logística multiclase de este portafolio: en lugar de entrenar cinco modelos binarios independientes, se optimiza una única función de pérdida conjunta, lo cual produce probabilidades coherentes que suman uno.
+
+\paragraph*{Modelo 3: K vecinos más cercanos.}
+
+\begin{lstlisting}[language=Python]
+modelo_knn = KNeighborsClassifier(
+    n_neighbors=n_vecinos,
+    metric="euclidean",
+    weights="uniform"
+)
+\end{lstlisting}
+
+KNN no aprende parámetros: \texttt{fit} únicamente almacena los 424 ejemplos de entrenamiento y la predicción busca los cinco más cercanos según la distancia euclidiana sobre los atributos estandarizados. Con \texttt{weights="uniform"}, cada vecino aporta un voto de igual peso. Es el único modelo del conjunto cuya fase de predicción crece con el tamaño del entrenamiento.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Comparación de los tres clasificadores tal como se configuraron en el proyecto}
+\label{tab:pi-modelos}
+\begin{tabular}{p{3.0cm} p{4.1cm} p{3.8cm} p{3.8cm}}
+\toprule
+\textbf{Característica} & \textbf{RNA (MLP)} & \textbf{Regresión logística} & \textbf{KNN} \\
+\midrule
+Tipo & Paramétrico, no lineal & Paramétrico, lineal & No paramétrico, basado en instancias \\
+Parámetros aprendidos & 125 (pesos y sesgos) & 35 (coeficientes e interceptos) & Ninguno; almacena 424 ejemplos \\
+Hiperparámetros fijados & 10 neuronas, ReLU, \emph{lbfgs}, 10\,000 iteraciones & $C=1.0$, \emph{lbfgs}, 2\,000 iteraciones & $K=5$, distancia euclidiana, voto uniforme \\
+Sensibilidad a la escala & Alta & Alta (optimización) & Muy alta (distancias) \\
+Fuente de aleatoriedad & Inicialización de pesos & Ninguna (determinista) & Ninguna (determinista) \\
+Costo de predicción & Constante & Constante & Crece con el entrenamiento \\
+Interpretabilidad & Baja & Alta (signo y magnitud de coeficientes) & Media (vecinos concretos) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph*{Impresión por ejecución.} Al final de cada iteración se imprime una línea con el número de ejecución y las tres exactitudes a cuatro decimales, lo que ofrece una bitácora inmediata de la corrida.
+
+\subsubsection{3.5 Bloque 5: tabla de resultados}
+
+\begin{lstlisting}[language=Python]
+resultados = pd.DataFrame({
+    "RNA": resultados_rna,
+    "RL": resultados_rl,
+    "KNN": resultados_knn
+})
+resultados.index = range(1, n_ejecuciones + 1)
+resultados.index.name = "Ejecucion"
+resultados.to_csv("resultados_algoritmos.csv")
+\end{lstlisting}
+
+Cada fila es una partición y cada columna un modelo. Un detalle de diseño importante, señalado en el comentario, es que \emph{la pantalla muestra valores redondeados a cuatro decimales, pero el CSV y los cálculos posteriores conservan los valores originales}. Esto evita que el redondeo altere los rangos: dos exactitudes que difieran en la quinta cifra decimal deben seguir considerándose distintas. Dado que toda exactitud es un múltiplo de $1/106$, los valores originales son fracciones exactas (por ejemplo, $83/106=0.78301886\ldots$).
+
+\subsubsection{3.6 Bloque 6: estadística descriptiva}
+
+\begin{lstlisting}[language=Python]
+resumen = pd.DataFrame({
+    "Media": resultados.mean(),
+    "Mediana": resultados.median(),
+    "Desviacion": resultados.std(),
+    "Minimo": resultados.min(),
+    "Maximo": resultados.max()
+})
+\end{lstlisting}
+
+La media y la mediana resumen el desempeño típico; su cercanía indica ausencia de asimetría marcada. \texttt{resultados.std()} calcula la desviación estándar \textbf{muestral} (con divisor $n-1$), apropiada porque las 30 ejecuciones se tratan como una muestra de la distribución de exactitudes. El mínimo y el máximo delimitan el peor y el mejor escenario observado.
+
+\subsubsection{3.7 Bloque 7: rangos por ejecución}
+
+\begin{lstlisting}[language=Python]
+rangos = resultados.rank(
+    axis=1,
+    ascending=False,
+    method="average"
+)
+rangos_promedio = rangos.mean().sort_values()
+\end{lstlisting}
+
+El argumento \texttt{axis=1} ordena \emph{dentro de cada fila}, es decir, compara a los tres modelos en una misma partición; \texttt{ascending=False} otorga el rango 1 a la mayor exactitud; y \texttt{method="average"} resuelve los empates asignando el promedio de los rangos involucrados. El comentario ilustra tres casos: dos modelos empatados en primer lugar reciben 1.5, tres empatados reciben 2 y dos empatados en segundo lugar reciben 2.5. Los empates no son anecdóticos: como la exactitud es discreta, ocurren en 5 de las 30 ejecuciones (las ejecuciones 1, 2 y 11 entre RNA y KNN, y las ejecuciones 9 y 24 entre RL y KNN). Transformar exactitudes en rangos elimina la dependencia de la escala y de la distribución, y es la base de las pruebas posteriores.
+
+\subsubsection{3.8 Bloque 8: prueba de Friedman}
+
+El comentario del código formula las hipótesis: $H_0$ (no existen diferencias sistemáticas entre los modelos) frente a $H_1$ (al menos un modelo difiere). Antes de invocar la prueba, el programa comprueba el caso degenerado:
+
+\begin{lstlisting}[language=Python]
+if (resultados.nunique(axis=1) == 1).all():
+    estadistico = np.nan
+    p_valor = np.nan
+else:
+    estadistico, p_valor = friedmanchisquare(
+        resultados["RNA"], resultados["RL"], resultados["KNN"]
+    )
+\end{lstlisting}
+
+Si los tres modelos obtuviesen la misma exactitud en todas las ejecuciones, la prueba quedaría indefinida; el código lo detecta y devuelve \texttt{NaN} en lugar de provocar un error o un resultado engañoso. Para $n=30$ bloques y $k=3$ tratamientos, el estadístico sin corrección por empates es
+
+\begin{equation}
+Q=\frac{12}{n\,k\,(k+1)}\sum_{j=1}^{k}R_j^{2}-3n(k+1),
+\end{equation}
+
+donde $R_j$ es la suma de rangos del modelo $j$. Con las sumas $R_{\text{RNA}}=80.5$, $R_{\text{RL}}=36$ y $R_{\text{KNN}}=63.5$ se obtiene $Q=33.62$. La implementación de SciPy aplica además una corrección por empates, que divide entre $1-\sum(t^3-t)/[n(k^3-k)]=1-30/720=0.9583$, lo que conduce a $\chi^2=35.08$ con $k-1=2$ grados de libertad, valor que coincide con el obtenido a partir de \texttt{resultados\_algoritmos.csv}.
+
+Un comentario del autor introduce una advertencia metodológica valiosa: \emph{el mismo registro puede aparecer en varias particiones}. Las 30 ejecuciones se remuestrean del mismo conjunto de 530 registros y, por tanto, no son estrictamente independientes; el $p$-valor debe tomarse como evidencia exploratoria y no como una garantía inferencial exacta. Esta cautela es adecuada y se retoma en las limitaciones.
+
+\subsubsection{3.9 Bloque 9: interpretación y post hoc de Nemenyi}
+
+La lógica es condicional y tiene tres ramas: si $p$ es \texttt{NaN}, se omite el post hoc por el empate total; si $p<\alpha$, se rechaza $H_0$ y se ejecuta Nemenyi; en caso contrario, se declara que no hay evidencia suficiente y se omite la prueba. Esta estructura evita el error de aplicar comparaciones múltiples sin justificación global previa.
+
+\begin{lstlisting}[language=Python]
+posthoc = sp.posthoc_nemenyi_friedman(resultados)
+...
+for algoritmo_a, algoritmo_b in comparaciones:
+    p_par = posthoc.loc[algoritmo_a, algoritmo_b]
+    if p_par < alfa:
+        mejor_algoritmo = rangos_promedio.loc[
+            [algoritmo_a, algoritmo_b]
+        ].idxmin()
+\end{lstlisting}
+
+La función recibe la tabla de exactitudes (no los rangos) porque calcula internamente los rangos de cada ejecución. Devuelve una matriz simétrica de $p$-valores, y por ello basta consultar cada par una vez (RNA--RL, RNA--KNN y RL--KNN). Cuando un par resulta significativo, el programa identifica cuál tuvo el \emph{menor rango promedio}, es decir, cuál tendió a quedar mejor ubicado. Esta decisión es correcta: la prueba de Nemenyi compara rangos y no medias de exactitud, de modo que el criterio de «mejor» debe basarse en rangos. La diferencia crítica de Nemenyi para $k=3$ y $\alpha=0.05$ es $CD=q_{\alpha}\sqrt{k(k+1)/(6n)}=2.343\times0.2582\approx0.605$: dos modelos difieren significativamente si sus rangos promedio se separan por más de ese valor.
+
+\subsubsection{3.10 Bloque 10: coeficiente $W$ de Kendall}
+
+\begin{lstlisting}[language=Python]
+n = len(resultados)
+k = len(resultados.columns)
+if not np.isnan(estadistico):
+    w = estadistico / (n * (k - 1))
+\end{lstlisting}
+
+El coeficiente de concordancia de Kendall se obtiene de forma directa a partir del estadístico de Friedman: $W=\chi^2/[n(k-1)]$. Toma valores entre 0 (rangos sin acuerdo entre ejecuciones) y 1 (acuerdo total). Como indica el comentario, $W$ \emph{no mide puntos de exactitud}, sino cuánto concuerda el ordenamiento de los modelos de una partición a otra. Complementa a Friedman porque este último responde si existe diferencia, mientras que $W$ cuantifica qué tan consistente es el orden observado.
+
+\subsubsection{3.11 Bloque 11: gráficas}
+
+Se generan tres gráficas, cada una con un propósito analítico distinto:
+
+\begin{itemize}[nosep]
+  \item \textbf{Exactitud por ejecución} (línea con marcadores): revela la variabilidad entre particiones y si el orden de los modelos es estable.
+  \item \textbf{Diagrama de cajas}: compara medianas y dispersión de las tres distribuciones.
+  \item \textbf{Rangos promedio} (barras): según el comentario, una barra más baja representa una mejor posición; el eje se fija en $[0,k+0.2]$ para que la escala sea comparable.
+\end{itemize}
+
+Cada figura se guarda como archivo PNG en la carpeta del script antes de mostrarse en pantalla.
+
+\subsubsection{3.12 Reproducibilidad y calidad del código}\label{pi:repro}
+
+La revisión técnica del script y de sus salidas condujo a las siguientes verificaciones y correcciones, ya incorporadas en la versión final del código:
+
+\begin{itemize}[nosep]
+  \item \textbf{Verificación independiente.} Al ejecutar nuevamente el protocolo con las mismas semillas, las exactitudes de la Regresión Logística y de KNN se reprodujeron \emph{exactamente} en las 30 ejecuciones (coincidencia con \texttt{resultados\_algoritmos.csv} sin diferencias numéricas), lo que confirma que ambos modelos son deterministas dada la partición.
+  \item \textbf{Nombre y ubicación del archivo de entrada (corregido).} La ruta se escribía con una «v» minúscula (\texttt{Dataset\_videojuegos\_ML.csv}) distinta del nombre real del archivo, lo que fallaría en sistemas que distinguen mayúsculas. Ahora la ruta coincide exactamente con el archivo y se construye a partir de la carpeta del script, de modo que el programa funciona sin importar desde dónde se ejecute.
+  \item \textbf{Registro del entorno (incorporado).} El script guarda en \texttt{versiones\_entorno.txt} las versiones de Python y de las bibliotecas, y el proyecto incluye un \texttt{requirements.txt}. Esto es relevante porque la red neuronal con \emph{lbfgs} sobre una función no convexa es sensible a diferencias numéricas entre versiones: en una reejecución en un entorno distinto, sus exactitudes difirieron en la mayoría de las ejecuciones aunque la conclusión sobre el orden de los modelos no cambió. Con el registro de versiones, cualquier diferencia puede atribuirse a su causa.
+  \item \textbf{Comentarios heredados de la plantilla (actualizados).} Las referencias al conjunto Iris (etiquetas «setosa» y la frase «como en Iris») se sustituyeron por descripciones del dataset de videojuegos.
+  \item \textbf{Salidas gráficas (guardadas).} Las tres gráficas se guardan ahora como \texttt{grafica\_exactitud.png}, \texttt{grafica\_cajas.png} y \texttt{grafica\_rangos.png} antes de mostrarse, y todas las salidas se escriben en la carpeta del script.
+\end{itemize}
+
+% ============================================================
+%  4. DESARROLLO Y METODOLOGÍA
+% ============================================================
+\subsection{4. Desarrollo y Metodología}\label{pi:metodologia}
+
+\subsubsection{4.1 Proceso de desarrollo seguido}
+
+El desarrollo siguió un proceso incremental e iterativo, reconstruible a partir de la evidencia del proyecto. Partió del trabajo previo (KNN y regresión logística sobre 100 registros y una sola partición), cuyas limitaciones fueron identificadas por el propio equipo. Sobre esa base se adoptó una plantilla de comparación de clasificadores con prueba de Friedman, se sustituyó su conjunto de datos por el de videojuegos y se ajustaron las validaciones y los hiperparámetros. Los comentarios del código (por ejemplo, «se conserva una capa oculta de 10 neuronas») indican que ciertas decisiones de la plantilla se mantuvieron deliberadamente para conservar la comparabilidad.
+
+\subsubsection{4.2 Fases de implementación}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Fases de implementación del proyecto}
+\label{tab:pi-fases}
+\begin{tabular}{c p{3.5cm} p{6.4cm} p{2.9cm}}
+\toprule
+\textbf{Fase} & \textbf{Actividad} & \textbf{Descripción} & \textbf{Bloques} \\
+\midrule
+1 & Definición del problema & Delimitar el problema de clasificación multiclase y la pregunta de investigación sobre la superioridad de los modelos. & --- \\
+2 & Preparación de datos & Ampliar el dataset a 530 registros, adaptar la lectura a texto y definir las verificaciones de integridad. & 1 y 2 \\
+3 & Diseño experimental & Fijar 30 particiones estratificadas 80/20 con semillas 1 a 30 y la política de estandarización. & 1, 3 y 4 \\
+4 & Implementación de modelos & Configurar RNA, RL y KNN con hiperparámetros explícitos y una interfaz común de ajuste y predicción. & 4 \\
+5 & Consolidación y descripción & Construir la tabla de exactitudes, la estadística descriptiva y los rangos. & 5 a 7 \\
+6 & Inferencia estadística & Aplicar Friedman, Nemenyi y $W$ de Kendall. & 8 a 10 \\
+7 & Visualización y documentación & Generar gráficas, exportar las tablas y documentar el código con comentarios explicativos. & 11 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{4.3 Diseño de la solución y principios rectores}
+
+Las decisiones de diseño responden a seis principios, cada uno con un efecto verificable sobre la validez del experimento:
+
+\begin{itemize}[nosep]
+  \item \textbf{Reproducibilidad:} semillas 1 a 30 y exportación de resultados a CSV sin redondeo. Cualquier persona puede rehacer las particiones y auditar las cifras.
+  \item \textbf{Comparabilidad (diseño pareado):} los tres modelos reciben exactamente los mismos registros en cada ejecución, de modo que las diferencias se deben al algoritmo y no a la suerte de la partición.
+  \item \textbf{Control de la fuga de información:} la estandarización se ajusta solo con el entrenamiento y se reinstancia en cada ejecución.
+  \item \textbf{Robustez:} validaciones tempranas con mensajes accionables y manejo explícito de casos límite (clases escasas, empate total).
+  \item \textbf{Trazabilidad:} cada etapa estadística deja un archivo CSV y una salida en consola.
+  \item \textbf{Prudencia inferencial:} el comentario sobre registros repetidos entre particiones declara el alcance exploratorio de los $p$-valores.
+\end{itemize}
+
+\subsubsection{4.4 Flujo de ejecución del sistema}
+
+La Figura~\ref{fig:pi-flujo} detalla lo que ocurre en cada una de las 30 iteraciones del bloque 4, que concentra el costo computacional: 30 particiones, 30 escalamientos y 90 ajustes de modelos.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  caja/.style={draw, rounded corners=3pt, fill=white, text width=7.6cm, align=center, inner sep=4pt, font=\small},
+  dec/.style={draw, diamond, aspect=3.2, fill=white, align=center, inner sep=1pt, font=\footnotesize},
+  err/.style={draw, rounded corners=3pt, fill=white, text width=3.3cm, align=center, inner sep=3pt, font=\footnotesize},
+  flecha/.style={-{Stealth[length=2.2mm]}, thick},
+  node distance=5.5mm
+]
+\node[caja] (ini) {\textbf{Inicio de la ejecución $i$} \\ semilla $=i+1$};
+\node[caja, below=of ini] (part) {Partición estratificada 80/20 \\ 424 registros de entrenamiento, 106 de prueba};
+\node[dec, below=of part] (ver) {¿Todas las clases en ambos \\ conjuntos y $n_{\text{train}}\geq K$?};
+\node[err, right=8mm of ver] (error) {Se interrumpe con \texttt{ValueError}};
+\node[caja, below=of ver] (esc) {\texttt{StandardScaler}: \texttt{fit} en entrenamiento, \\ \texttt{transform} en prueba};
+\node[caja, below=of esc] (mod) {Entrenamiento y predicción de \\ RNA, regresión logística y KNN};
+\node[caja, below=of mod] (acc) {Exactitud de cada modelo \\ y almacenamiento en su lista};
+\node[dec, below=of acc] (fin) {¿$i<30$?};
+\node[caja, below=of fin] (sal) {A los bloques 5 a 11};
+\draw[flecha] (ini) -- (part);
+\draw[flecha] (part) -- (ver);
+\draw[flecha] (ver) -- node[right, font=\footnotesize]{sí} (esc);
+\draw[flecha] (ver) -- node[above, font=\footnotesize]{no} (error);
+\draw[flecha] (esc) -- (mod);
+\draw[flecha] (mod) -- (acc);
+\draw[flecha] (acc) -- (fin);
+\draw[flecha] (fin) -- node[right, font=\footnotesize]{no} (sal);
+\draw[flecha] (fin.west) -- node[above, font=\footnotesize, pos=0.35]{sí} ([xshift=-8mm]ini.west |- fin.west) |- (ini.west);
+\end{tikzpicture}
+\caption{Flujo de una ejecución individual del experimento.}
+\label{fig:pi-flujo}
+\end{figure}
+
+\subsubsection{4.5 Operación paso a paso: de la entrada de datos a los resultados}
+
+\begin{enumerate}[nosep]
+  \item \textbf{Lectura.} El archivo CSV se carga como texto: 530 filas, seis columnas de atributos y la columna de clase.
+  \item \textbf{Validación.} Se verifican estructura, etiquetas, tipos y valores finitos; se cuentan los registros por clase (Acción 130, RPG 115, Estrategia 105, Deportes 100, Carreras 80) y se imprime el resumen.
+  \item \textbf{Preparación de listas.} Se inicializan tres listas vacías para acumular las exactitudes.
+  \item \textbf{Ciclo de 30 ejecuciones.} En cada una: (a) se genera una partición estratificada con la semilla $i+1$; (b) se comprueba su validez; (c) se estandarizan los atributos con los estadísticos del entrenamiento; (d) se entrenan y evalúan RNA, RL y KNN sobre los mismos 106 registros de prueba; (e) se almacenan las tres exactitudes y se imprime una línea de bitácora.
+  \item \textbf{Consolidación.} Las listas se unen en una tabla $30\times3$ que se exporta sin redondear.
+  \item \textbf{Descripción.} Se calculan media, mediana, desviación estándar, mínimo y máximo por modelo.
+  \item \textbf{Rangos.} Se ordenan los modelos dentro de cada fila y se promedian los rangos.
+  \item \textbf{Inferencia.} Se ejecuta Friedman; si el $p$-valor es menor que 0.05 se aplica Nemenyi, se imprimen las tres comparaciones y se indica, en cada par significativo, el modelo con menor rango promedio; se calcula $W$.
+  \item \textbf{Presentación.} Se muestran las tres gráficas y quedan en disco cuatro archivos \texttt{.csv}.
+\end{enumerate}
+
+La granularidad de la métrica merece un comentario: con 106 casos de prueba, cada error adicional reduce la exactitud en 0.94 puntos porcentuales. Esto explica la aparición de empates y que las diferencias entre modelos se perciban en saltos discretos, no continuos.
+
+% ============================================================
+%  5. RELACIÓN CON LA INTELIGENCIA ARTIFICIAL
+% ============================================================
+\subsection{5. Relación con la Inteligencia Artificial}\label{pi:ia}
+
+\subsubsection{5.1 Marco conceptual: aprendizaje supervisado}
+
+El proyecto se inscribe en el \textbf{aprendizaje automático supervisado}, rama de la Inteligencia Artificial en la que un sistema aprende una función a partir de ejemplos etiquetados en lugar de recibir reglas programadas explícitamente. Dado un conjunto de entrenamiento $\{(\mathbf{x}_i,y_i)\}_{i=1}^{424}$ con $\mathbf{x}_i\in\mathbb{R}^6$ y $y_i\in\{1,\dots,5\}$, cada algoritmo construye una hipótesis $\hat f$ que se evalúa sobre ejemplos no vistos. Nadie programó una regla del tipo «si la intensidad de acción es alta y la complejidad narrativa es baja, entonces es un juego de carreras»: los modelos infieren esas relaciones a partir de los datos, y su calidad se mide por su capacidad de generalizar al conjunto de prueba.
+
+\subsubsection{5.2 Técnicas de IA presentes en el sistema}
+
+Los tres clasificadores representan tres paradigmas diferentes de la IA, lo que otorga valor comparativo al experimento:
+
+\begin{table}[H]
+\centering
+\small
+\caption{Paradigmas de IA representados por los modelos del proyecto}
+\label{tab:pi-paradigmas}
+\begin{tabular}{p{3.0cm} p{4.4cm} p{7.9cm}}
+\toprule
+\textbf{Modelo} & \textbf{Paradigma} & \textbf{Mecanismo de aprendizaje y decisión} \\
+\midrule
+Red neuronal artificial (MLP) & Conexionista & Compone transformaciones no lineales aprendidas por optimización: una capa oculta de neuronas ReLU y una capa de salida softmax. \\
+Regresión logística & Estadístico (modelo lineal generalizado) & Estima la probabilidad de cada clase mediante una combinación lineal de los atributos normalizada con softmax. \\
+KNN & Basado en memoria (aprendizaje perezoso) & No construye un modelo explícito; decide por analogía, votando entre los casos de entrenamiento más cercanos. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Formalmente, la red neuronal calcula $\mathbf{h}=\max(0,W_1\mathbf{x}+\mathbf{b}_1)$ con $W_1\in\mathbb{R}^{10\times6}$ y después $\mathbf{p}=\operatorname{softmax}(W_2\mathbf{h}+\mathbf{b}_2)$ con $W_2\in\mathbb{R}^{5\times10}$; la regresión logística multinomial calcula directamente
+\begin{equation}
+P(y=c\mid\mathbf{x})=\frac{\exp(\mathbf{w}_c^{\top}\mathbf{x}+b_c)}{\sum_{c'=1}^{5}\exp(\mathbf{w}_{c'}^{\top}\mathbf{x}+b_{c'})},
+\end{equation}
+y KNN predice
+\begin{equation}
+\hat y(\mathbf{x})=\arg\max_{c}\sum_{i\in N_5(\mathbf{x})}\mathbb{1}[y_i=c],\qquad d(\mathbf{x},\mathbf{x}')=\sqrt{\sum_{j=1}^{6}(x_j-x'_j)^2},
+\end{equation}
+donde $N_5(\mathbf{x})$ es el conjunto de los cinco vecinos más cercanos. En los tres casos la decisión final es la clase de mayor probabilidad o de mayor número de votos.
+
+\subsubsection{5.3 Procesos inteligentes de evaluación y selección de modelos}
+
+Más allá de los clasificadores, el sistema automatiza una parte esencial de la práctica moderna del aprendizaje automático: la \textbf{selección de modelos con evidencia estadística}. Esto se materializa en:
+
+\begin{itemize}[nosep]
+  \item \textbf{Remuestreo repetido (Monte Carlo) con estratificación:} 30 particiones aleatorias 80/20 que estiman la distribución de la exactitud, en lugar de un número único. Es una forma de validación repetida de tipo \emph{hold-out}, más económica que la validación cruzada de $k$ pliegues pero con particiones que se solapan.
+  \item \textbf{Comparación no paramétrica de clasificadores:} Friedman con post hoc de Nemenyi y $W$ de Kendall, el procedimiento recomendado en la literatura para comparar varios algoritmos sobre múltiples evaluaciones sin suponer normalidad (Demšar, 2006).
+  \item \textbf{Preprocesamiento sin fuga:} el ajuste del escalador dentro de cada ejecución reproduce el principio de encapsular el preprocesamiento en el flujo de entrenamiento.
+  \item \textbf{Validación automática de datos:} las siete verificaciones del bloque 2 constituyen una versión elemental de las prácticas de calidad de datos de la IA centrada en datos.
+\end{itemize}
+
+\subsubsection{5.4 Interpretación técnica: capacidad, varianza y sesgo}
+
+Los resultados pueden leerse a la luz del compromiso entre sesgo y varianza. A continuación se presentan las interpretaciones que son coherentes con la evidencia, aclarando que se trata de \emph{hipótesis explicativas} que el diseño experimental no contrasta directamente:
+
+\begin{itemize}[nosep]
+  \item La RNA es el modelo de mayor capacidad (125 parámetros), pero se entrena con apenas 424 ejemplos, unos 3.4 ejemplos por parámetro frente a unos 12.1 de la regresión logística (35 parámetros). Con esa relación, la red tiene mayor riesgo de sobreajuste y su dependencia de la inicialización añade varianza. Es consistente con que la RNA obtenga la menor exactitud media y una de las desviaciones más altas.
+  \item La regresión logística, con un sesgo mayor pero menor varianza, obtiene la mejor exactitud y la menor dispersión. Esto sugiere que las fronteras entre la mayoría de los géneros se aproximan bien con superficies lineales en el espacio estandarizado, lo cual es coherente con los perfiles promedio de cada género (véase la Tabla~\ref{tab:pi-perfiles}).
+  \item KNN, que no impone forma a la frontera, queda en una posición intermedia. Su desempeño depende de que las vecindades sean puras, y se degrada donde las clases se solapan, como ocurre entre Carreras y Deportes.
+\end{itemize}
+
+\subsubsection{5.5 Vínculo con conceptos modernos}
+
+El proyecto se relaciona con tendencias contemporáneas de la ciencia de datos de la siguiente manera:
+
+\begin{itemize}[nosep]
+  \item \textbf{Análisis de datos y automatización:} el \emph{pipeline} transforma un archivo bruto en conclusiones estadísticas sin intervención manual, lo que ejemplifica la automatización de flujos de análisis.
+  \item \textbf{Evaluación rigurosa de modelos y reproducibilidad:} semillas fijas, salidas persistidas y pruebas de hipótesis responden a la crisis de reproducibilidad que afecta a la investigación en aprendizaje automático.
+  \item \textbf{Sistemas inteligentes de apoyo a la decisión:} un clasificador de género puede integrarse en catálogos, buscadores y recomendadores como componente de decisión asistida.
+  \item \textbf{Alcance y honestidad técnica:} el proyecto emplea aprendizaje automático clásico y una red neuronal superficial; no incorpora aprendizaje profundo, procesamiento de texto o imagen ni IA generativa. Esta delimitación es deliberada y apropiada para un conjunto tabular pequeño, donde los modelos simples suelen ser competitivos.
+\end{itemize}
+
+% ============================================================
+%  6. IMPACTO EN LA TOMA DE DECISIONES
+% ============================================================
+\subsection{6. Impacto en la Toma de Decisiones}\label{pi:decisiones}
+
+\subsubsection{6.1 Información que genera el sistema}
+
+El sistema produce tres niveles de información con utilidad decisoria distinta. El \textbf{nivel descriptivo} (exactitudes, medias, desviaciones) indica qué tan bien funciona cada modelo y cuán estable es. El \textbf{nivel inferencial} (Friedman, Nemenyi, $W$) indica si esas diferencias son confiables. El \textbf{nivel operativo} (rangos y consistencia del orden) indica cuántas veces conviene esperar que un modelo supere a otro. Ninguno de estos niveles es redundante: un modelo puede tener una media ligeramente superior y aun así no ser distinguible de otro, y el análisis estadístico evita tomar decisiones basadas en esa diferencia aparente.
+
+\subsubsection{6.2 Decisiones concretas que respalda}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Decisiones respaldadas por la evidencia del proyecto}
+\label{tab:pi-decisiones}
+\begin{tabular}{p{3.6cm} p{6.2cm} p{5.5cm}}
+\toprule
+\textbf{Decisión} & \textbf{Evidencia} & \textbf{Acción sugerida} \\
+\midrule
+Selección del modelo de producción & La regresión logística tiene el mejor rango promedio (1.20), la mayor exactitud media (84.69\,\%) y supera a la RNA en las 30 ejecuciones. & Adoptar la regresión logística como modelo base. \\
+Descartar complejidad innecesaria & La RNA no supera a KNN de manera significativa ($p=0.072$) y queda por debajo de la regresión logística ($p<10^{-7}$). & No invertir en redes más grandes sin más datos. \\
+Calibrar la confianza en las predicciones & La exactitud varía entre 79.25\,\% y 90.57\,\% según la partición, con desviación de 3.2 puntos. & Comunicar el desempeño como un rango, no como una cifra única. \\
+Priorizar la mejora de los datos & Casi la mitad de los errores de la regresión logística (241 de 487) corresponde a la confusión entre Carreras y Deportes. & Agregar atributos que distingan ambos géneros o revisar sus etiquetas. \\
+Gestionar la revisión humana & Los géneros Estrategia y RPG se predicen con más del 95\,\% de aciertos; Carreras, con alrededor del 60\,\%. & Automatizar los géneros fiables y revisar manualmente las predicciones de Carreras y Deportes. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{6.3 Beneficios de utilizar la solución}
+
+\begin{itemize}[nosep]
+  \item \textbf{Precisión:} la regresión logística obtuvo en promedio 2.77 puntos porcentuales más que KNN y 5.16 más que la RNA. En términos operativos, y bajo los supuestos del experimento, por cada 1\,000 videojuegos clasificados se esperarían unos 28 aciertos adicionales frente a KNN y unos 52 frente a la RNA.
+  \item \textbf{Eficiencia:} el modelo seleccionado es compacto (35 parámetros), se entrena de forma casi instantánea y su predicción tiene costo constante, a diferencia de KNN, que debe conservar y recorrer todos los ejemplos. Esto simplifica su despliegue en sistemas con latencia o memoria limitadas.
+  \item \textbf{Optimización de recursos:} la comparación formal evita destinar tiempo de ajuste, cómputo y mantenimiento a una arquitectura más compleja que no ofrece ventaja demostrable.
+  \item \textbf{Reducción de errores:} las validaciones automáticas, la estratificación, el control de la fuga de datos y el diseño pareado reducen el riesgo de conclusiones erróneas, tanto de errores de datos como de errores de interpretación estadística.
+  \item \textbf{Transparencia:} los coeficientes de la regresión logística son interpretables, por lo que cada decisión del modelo puede explicarse a usuarios y responsables del producto.
+\end{itemize}
+
+\subsubsection{6.4 Casos de uso prácticos}
+
+\begin{itemize}[nosep]
+  \item \textbf{Catalogación en tiendas digitales:} asignar un género provisional a títulos nuevos a partir de puntuaciones de diseño o de reseñas, reservando la revisión manual para los casos ambiguos.
+  \item \textbf{Control de calidad de metadatos:} detectar títulos cuyo género etiquetado difiere del predicho con alta probabilidad, como posibles errores de catalogación.
+  \item \textbf{Posicionamiento en estudios de desarrollo:} estimar a qué género se acerca un prototipo según sus atributos de diseño y compararlo con la intención del equipo, lo que ayuda a decidir ajustes tempranos.
+  \item \textbf{Recomendación:} utilizar las probabilidades de la regresión logística para emparejar géneros cercanos (por ejemplo, Carreras y Deportes) como una señal de similitud, no como una clasificación excluyente.
+  \item \textbf{Docencia y buenas prácticas:} el protocolo constituye un modelo reutilizable para comparar clasificadores con rigor en otros conjuntos de datos.
+\end{itemize}
+
+\subsubsection{6.5 Alcance de las decisiones}
+
+La evidencia respalda decisiones sobre \emph{qué modelo usar} y \emph{dónde se concentra el error} dentro de este conjunto de datos. No respalda por sí sola afirmaciones sobre otros dominios ni sobre datos reales de catálogos comerciales, cuya distribución de atributos puede diferir. Toda decisión de despliegue requeriría validar el modelo con datos del entorno objetivo y con métricas complementarias a la exactitud.
+
+% ============================================================
+%  7. RESULTADOS Y ANÁLISIS
+% ============================================================
+\subsection{7. Resultados y Análisis}\label{pi:resultados}
+
+\subsubsection{7.1 Caracterización del conjunto de datos}
+
+El conjunto contiene 530 registros, sin valores nulos ni duplicados, con seis atributos enteros en escala de 1 a 100 y cinco géneros. La distribución de clases es moderadamente desbalanceada: Acción es el género más frecuente (24.5\,\%) y Carreras el menos frecuente (15.1\,\%). La Tabla~\ref{tab:pi-clases} muestra el reparto, incluido el número aproximado de registros por clase en cada partición.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Distribución de registros por género y partición 80/20}
+\label{tab:pi-clases}
+\begin{tabular}{l c c c c}
+\toprule
+\textbf{Género} & \textbf{Registros} & \textbf{Proporción} & \textbf{Entrenamiento} & \textbf{Prueba} \\
+\midrule
+Acción     & 130 & 24.5\,\% & 104 & 26 \\
+RPG        & 115 & 21.7\,\% & 92  & 23 \\
+Estrategia & 105 & 19.8\,\% & 84  & 21 \\
+Deportes   & 100 & 18.9\,\% & 80  & 20 \\
+Carreras   & 80  & 15.1\,\% & 64  & 16 \\
+\midrule
+\textbf{Total} & \textbf{530} & \textbf{100\,\%} & \textbf{424} & \textbf{106} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La Tabla~\ref{tab:pi-perfiles} presenta el perfil promedio de cada género. Este perfil es útil como evidencia previa de la separabilidad de las clases.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Perfil promedio de atributos por género (dataset completo, escala 1 a 100)}
+\label{tab:pi-perfiles}
+\begin{tabular}{l c c c c c c}
+\toprule
+\textbf{Género} & \textbf{Intens.} & \textbf{Compl.} & \textbf{Estrat.} & \textbf{Habil.} & \textbf{Compet.} & \textbf{Explor.} \\
+\midrule
+Acción     & 80.1 & 42.6 & 31.1 & 74.5 & 44.3 & 47.4 \\
+Carreras   & 68.1 & 15.0 & 28.9 & 75.0 & 78.2 & 28.4 \\
+Deportes   & 63.4 & 19.4 & 37.7 & 78.6 & 79.2 & 15.8 \\
+Estrategia & 26.4 & 55.6 & 83.9 & 56.2 & 59.3 & 26.0 \\
+RPG        & 48.9 & 83.9 & 56.4 & 45.3 & 30.8 & 79.6 \\
+\midrule
+\emph{Global} & 57.7 & 45.6 & 48.0 & 65.4 & 56.0 & 41.3 \\
+\bottomrule
+\end{tabular}
+
+\vspace{1mm}
+{\footnotesize Intens. = \texttt{Intensidad\_Accion}; Compl. = \texttt{Complejidad\_Historia}; Estrat. = \texttt{Necesidad\_Estrategia}; Habil. = \texttt{Habilidad\_Requerida}; Compet. = \texttt{Competitividad}; Explor. = \texttt{Exploracion\_Mundo}.}
+\end{table}
+
+Los perfiles muestran un patrón interpretable. \emph{Estrategia} se distingue por su necesidad de estrategia (83.9) y baja intensidad de acción (26.4); \emph{RPG}, por su complejidad narrativa (83.9) y exploración del mundo (79.6); \emph{Acción}, por la mayor intensidad (80.1). En cambio, \emph{Carreras} y \emph{Deportes} presentan perfiles muy próximos: difieren en menos de 5 puntos en cuatro de los seis atributos y las diferencias mayores son la exploración del mundo (28.4 frente a 15.8, es decir, 12.6 puntos) y la necesidad de estrategia (28.9 frente a 37.7). Cabe esperar, por tanto, que la frontera entre estos dos géneros sea la más difícil de aprender, expectativa que se confirma en los resultados.
+
+\subsubsection{7.2 Exactitud por ejecución}
+
+La Figura~\ref{fig:pi-linea} muestra la exactitud de los tres modelos en cada una de las 30 particiones.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=\textwidth, height=7.4cm,
+  xmin=1, xmax=30, ymin=0.68, ymax=0.92,
+  xtick={1,5,10,15,20,25,30},
+  ytick={0.70,0.75,0.80,0.85,0.90},
+  xlabel={Ejecución}, ylabel={Exactitud},
+  grid=major, grid style={dashed, gray!35},
+  axis background/.style={fill=white},
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=3, draw=none, fill=none, font=\small},
+  tick label style={font=\small}, label style={font=\small}
+]
+\addplot[color=orange!85!black, mark=square*, mark size=1.6pt, thick] coordinates {
+(1,0.7830) (2,0.8491) (3,0.8113) (4,0.7736) (5,0.8302) (6,0.8396) (7,0.8113) (8,0.8019) (9,0.8396) (10,0.7642) (11,0.8774) (12,0.8019) (13,0.8302) (14,0.7547) (15,0.7642) (16,0.7642) (17,0.8113) (18,0.8113) (19,0.7736) (20,0.8113) (21,0.8208) (22,0.8019) (23,0.7830) (24,0.7453) (25,0.7547) (26,0.7830) (27,0.7830) (28,0.6981) (29,0.7642) (30,0.8208)};
+\addplot[color=blue!70!black, mark=*, mark size=1.6pt, thick] coordinates {
+(1,0.8396) (2,0.8679) (3,0.8585) (4,0.8113) (5,0.8679) (6,0.8679) (7,0.8868) (8,0.8774) (9,0.8491) (10,0.7925) (11,0.8868) (12,0.8868) (13,0.8396) (14,0.8585) (15,0.7925) (16,0.8491) (17,0.8302) (18,0.8208) (19,0.8868) (20,0.8302) (21,0.9057) (22,0.8396) (23,0.8019) (24,0.8396) (25,0.8491) (26,0.8019) (27,0.8396) (28,0.7925) (29,0.8679) (30,0.8679)};
+\addplot[color=green!45!black, mark=triangle*, mark size=1.8pt, thick] coordinates {
+(1,0.7830) (2,0.8491) (3,0.7925) (4,0.7925) (5,0.8208) (6,0.8302) (7,0.8396) (8,0.8208) (9,0.8491) (10,0.7547) (11,0.8774) (12,0.8491) (13,0.7925) (14,0.8208) (15,0.8019) (16,0.8113) (17,0.8396) (18,0.7925) (19,0.8491) (20,0.8491) (21,0.8868) (22,0.8113) (23,0.8302) (24,0.8396) (25,0.8679) (26,0.7358) (27,0.7925) (28,0.7547) (29,0.8585) (30,0.7830)};
+\legend{RNA, RL, KNN}
+\end{axis}
+\end{tikzpicture}
+\caption{Exactitud de RNA, regresión logística (RL) y KNN en las 30 ejecuciones. Elaboración propia con los datos de \texttt{resultados\_algoritmos.csv}.}
+\label{fig:pi-linea}
+\end{figure}
+
+Tres rasgos sobresalen. Primero, las tres curvas se mueven de forma conjunta: las particiones difíciles (por ejemplo, las ejecuciones 10, 15 y 28) deprimen a los tres modelos y las favorables (ejecuciones 11 y 21) los favorecen. Esto confirma que la partición es una fuente importante de variabilidad y justifica el diseño pareado. Segundo, la curva de la regresión logística queda por encima de la de la RNA en las 30 ejecuciones. Tercero, la relación entre RL y KNN no es uniforme: la regresión logística gana en 23 ejecuciones, empata en 2 y pierde en 5 (ejecuciones 15, 17, 20, 23 y 25), por lo que ninguna comparación debe resolverse con una sola partición.
+
+La Tabla~\ref{tab:pi-ejemplos} reproduce cinco ejecuciones representativas, expresadas también en número de aciertos sobre los 106 casos de prueba.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Ejecuciones seleccionadas (exactitud y aciertos sobre 106 casos)}
+\label{tab:pi-ejemplos}
+\begin{tabular}{c l c c c}
+\toprule
+\textbf{Ejec.} & \textbf{Característica} & \textbf{RNA} & \textbf{RL} & \textbf{KNN} \\
+\midrule
+21 & Mejor resultado de la regresión logística & 0.8208 (87) & \textbf{0.9057 (96)} & 0.8868 (94) \\
+28 & Peor resultado de la RNA & \textbf{0.6981 (74)} & 0.7925 (84) & 0.7547 (80) \\
+15 & KNN supera a RL & 0.7642 (81) & 0.7925 (84) & \textbf{0.8019 (85)} \\
+9  & Empate entre RL y KNN & 0.8396 (89) & 0.8491 (90) & 0.8491 (90) \\
+1  & Empate entre RNA y KNN & 0.7830 (83) & \textbf{0.8396 (89)} & 0.7830 (83) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+En la ejecución 21, la regresión logística acierta 96 de 106 casos (9 más que la RNA, es decir, 8.5 puntos porcentuales); en la 28, la partición más desfavorable para la red, esta acierta solo 74, 10 menos que la regresión logística. En la ejecución 15, KNN supera por un solo caso a la regresión logística, lo que ilustra la granularidad discreta de la métrica. En las ejecuciones 1 y 9 aparecen los empates que originan rangos fraccionarios (2.5 y 1.5, respectivamente).
+
+\subsubsection{7.3 Estadística descriptiva}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Estadística descriptiva de la exactitud en las 30 ejecuciones}
+\label{tab:pi-descriptiva}
+\begin{tabular}{l c c c c c}
+\toprule
+\textbf{Modelo} & \textbf{Media} & \textbf{Mediana} & \textbf{Desviación} & \textbf{Mínimo} & \textbf{Máximo} \\
+\midrule
+RNA & 0.7953 & 0.8019 & 0.0368 & 0.6981 & 0.8774 \\
+RL  & \textbf{0.8469} & \textbf{0.8491} & \textbf{0.0316} & \textbf{0.7925} & \textbf{0.9057} \\
+KNN & 0.8192 & 0.8208 & 0.0370 & 0.7358 & 0.8868 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La regresión logística lidera en todas las medidas de tendencia central, en ambos extremos y en estabilidad. Su media supera en 5.16 puntos porcentuales a la de la RNA y en 2.77 a la de KNN, mientras que KNN supera a la RNA por 2.39. La mediana es muy cercana a la media en los tres modelos, lo que indica distribuciones sin asimetría marcada. Es notable que el \emph{peor} resultado de la regresión logística (0.7925) sea prácticamente igual a la \emph{media} de la RNA (0.7953), y que la RNA tenga el mínimo más bajo de los tres (0.6981). Las desviaciones, de entre 3.2 y 3.7 puntos, son comparables, pero la de la regresión logística es la menor, coherente con su carácter determinista y de menor varianza.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  boxplot/draw direction=y,
+  width=0.75\textwidth, height=7cm,
+  ymin=0.68, ymax=0.92,
+  xtick={1,2,3}, xticklabels={RNA, RL, KNN},
+  ytick={0.70,0.75,0.80,0.85,0.90},
+  ylabel={Exactitud}, grid=major, grid style={dashed, gray!35},
+  axis background/.style={fill=white},
+  tick label style={font=\small}, label style={font=\small}
+]
+\addplot+[boxplot prepared={median=0.8019, upper quartile=0.8184, lower quartile=0.7665, upper whisker=0.8774, lower whisker=0.6981}, orange!85!black, fill=orange!20] coordinates {};
+\addplot+[boxplot prepared={median=0.8491, upper quartile=0.8679, lower quartile=0.8302, upper whisker=0.9057, lower whisker=0.7925}, blue!70!black, fill=blue!15] coordinates {};
+\addplot+[boxplot prepared={median=0.8208, upper quartile=0.8491, lower quartile=0.7925, upper whisker=0.8868, lower whisker=0.7358}, green!45!black, fill=green!15] coordinates {};
+\end{axis}
+\end{tikzpicture}
+\caption{Distribución de la exactitud por algoritmo (no se observan valores atípicos). Elaboración propia a partir de \texttt{resultados\_algoritmos.csv}.}
+\label{fig:pi-cajas}
+\end{figure}
+
+El diagrama de cajas confirma la lectura: la mediana de la regresión logística (0.8491) queda por encima del tercer cuartil de la RNA (0.8184), y su caja es más estrecha, lo que denota mayor estabilidad. Las cajas de KNN y RNA se solapan sustancialmente, anticipando que no se distinguirán de manera significativa.
+
+\subsubsection{7.4 Rangos por ejecución}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Distribución de rangos en las 30 ejecuciones}
+\label{tab:pi-rangos}
+\begin{tabular}{l c c c c c}
+\toprule
+\textbf{Modelo} & \textbf{Rango promedio} & \textbf{1.º lugar (solo)} & \textbf{1.º lugar (empate)} & \textbf{Rango 2} & \textbf{Último lugar} \\
+\midrule
+RL  & \textbf{1.2000} & 23 & 2 & 5  & 0  \\
+KNN & 2.1167          & 5  & 2 & 12 & 8  \\
+RNA & 2.6833          & 0  & 0 & 8  & 19 \\
+\bottomrule
+\end{tabular}
+
+\vspace{1mm}
+{\footnotesize Los empates por el segundo lugar (rango 2.5) ocurren en 3 ejecuciones y se atribuyen a RNA y KNN; no se contabilizan en las columnas anteriores.}
+\end{table}
+
+La regresión logística nunca queda en última posición y obtiene el primer lugar, solo o compartido, en 25 de 30 ejecuciones (83.3\,\%). La RNA queda última en 19 ejecuciones (63.3\,\%) y jamás es primera. KNN ocupa una posición intermedia, con una distribución más dispersa de rangos.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=1.2cm,
+  width=0.7\textwidth, height=6.4cm,
+  symbolic x coords={RL, KNN, RNA}, xtick=data,
+  ymin=0, ymax=3.2, ytick={0,1,2,3},
+  ylabel={Rango promedio (menor es mejor)},
+  nodes near coords, nodes near coords style={font=\small},
+  point meta=y, every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=2},
+  axis background/.style={fill=white}, grid=major, grid style={dashed, gray!35},
+  tick label style={font=\small}, label style={font=\small}
+]
+\addplot[fill=blue!35, draw=blue!70!black] coordinates {(RL,1.2000) (KNN,2.1167) (RNA,2.6833)};
+\end{axis}
+\end{tikzpicture}
+\caption{Rangos promedio de Friedman. Una barra más baja indica mejor posición.}
+\label{fig:pi-rangos}
+\end{figure}
+
+\subsubsection{7.5 Pruebas de Friedman, Nemenyi y coeficiente $W$ de Kendall}
+
+\paragraph*{Prueba global de Friedman.}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Resultado de la prueba de Friedman ($n=30$ bloques, $k=3$ modelos)}
+\label{tab:pi-friedman}
+\begin{tabular}{l c}
+\toprule
+\textbf{Elemento} & \textbf{Valor} \\
+\midrule
+Estadístico $\chi^2$ (con corrección por empates) & 35.0783 \\
+Grados de libertad & 2 \\
+$p$-valor & $2.41\times10^{-8}$ \\
+Nivel de significancia $\alpha$ & 0.05 \\
+Decisión & Se rechaza $H_0$ \\
+Coeficiente $W$ de Kendall & 0.5846 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Dado que $p\ll\alpha$, se rechaza la hipótesis nula: existe al menos un modelo cuyo desempeño difiere sistemáticamente. El coeficiente $W=0.585$ indica una concordancia \emph{moderada a alta} en el ordenamiento de los modelos entre particiones: el orden RL $<$ KNN $<$ RNA se repite con frecuencia, aunque no siempre (por ejemplo, KNN supera a RL en cinco ejecuciones). Debe recordarse que, al compartir registros las particiones, el $p$-valor es exploratorio.
+
+\paragraph*{Post hoc de Nemenyi.}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Comparaciones por pares con la prueba de Nemenyi ($\alpha=0.05$; $CD\approx0.605$)}
+\label{tab:pi-nemenyi}
+\begin{tabular}{l c c c l}
+\toprule
+\textbf{Par} & \textbf{Diferencia de rangos} & \textbf{$p$-valor} & \textbf{Significativa} & \textbf{Menor rango} \\
+\midrule
+RNA vs RL  & 1.4833 & $2.76\times10^{-8}$ & Sí & RL \\
+RL vs KNN  & 0.9167 & $1.12\times10^{-3}$ & Sí & RL \\
+RNA vs KNN & 0.5667 & 0.0721              & No & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Los resultados son consistentes con la diferencia crítica: los dos pares con diferencia de rangos mayor que 0.605 son significativos y el par RNA--KNN, con 0.567, queda por debajo del umbral. Se concluye que (i) la regresión logística se ubica significativamente mejor que la red neuronal y que KNN, y (ii) no hay evidencia suficiente para distinguir entre KNN y la red neuronal. Es importante interpretar correctamente la segunda conclusión: la ausencia de significancia no demuestra equivalencia, sino que con este experimento no puede afirmarse una diferencia (el $p$-valor de 0.072 es cercano al umbral).
+
+\subsubsection{7.6 Análisis del desempeño por clase}
+
+Un análisis complementario, realizado con las mismas semillas y particiones que el script, permite descomponer la exactitud por género. Se agregaron las predicciones de las 30 ejecuciones (3\,180 predicciones por modelo). Se presentan solo la regresión logística y KNN, porque sus exactitudes se reprodujeron exactamente respecto de \texttt{resultados\_algoritmos.csv} (véase la subsección~\ref{pi:repro}).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Matriz de confusión agregada de la regresión logística (30 ejecuciones; filas: clase real; columnas: clase predicha)}
+\label{tab:pi-confusion}
+\begin{tabular}{l c c c c c c}
+\toprule
+\textbf{Real $\backslash$ Predicha} & \textbf{Acción} & \textbf{Carreras} & \textbf{Deportes} & \textbf{Estrategia} & \textbf{RPG} & \textbf{Total} \\
+\midrule
+Acción     & \textbf{679} & 35 & 49 & 2 & 15 & 780 \\
+Carreras   & 45 & \textbf{290} & 138 & 7 & 0 & 480 \\
+Deportes   & 32 & 103 & \textbf{449} & 16 & 0 & 600 \\
+Estrategia & 6 & 0 & 16 & \textbf{601} & 7 & 630 \\
+RPG        & 8 & 0 & 0 & 8 & \textbf{674} & 690 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Sensibilidad (\emph{recall}) por género}
+\label{tab:pi-recall}
+\begin{tabular}{l c c}
+\toprule
+\textbf{Género} & \textbf{Regresión logística} & \textbf{KNN} \\
+\midrule
+Acción     & 0.8705 & 0.9038 \\
+Carreras   & 0.6042 & 0.5583 \\
+Deportes   & 0.7483 & 0.6200 \\
+Estrategia & 0.9540 & 0.9413 \\
+RPG        & 0.9768 & 0.9667 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El análisis confirma la expectativa derivada de los perfiles promedio. \emph{Estrategia} y \emph{RPG}, con perfiles bien diferenciados, se clasifican con una sensibilidad superior al 94\,\% en ambos modelos. El problema se concentra en la frontera \emph{Carreras--Deportes}: en la regresión logística, 138 de los 480 casos reales de Carreras (28.8\,\%) se predijeron como Deportes y 103 de los 600 de Deportes (17.2\,\%) como Carreras. Entre ambas confusiones suman 241 de los 487 errores totales (49.5\,\%), es decir, casi la mitad de todos los errores del modelo se originan en dos géneros que, como mostró la Tabla~\ref{tab:pi-perfiles}, tienen perfiles casi idénticos. En KNN el patrón es similar (136 y 163 confusiones, 52.0\,\% de sus errores).
+
+La ventaja global de la regresión logística sobre KNN proviene sobre todo de \emph{Deportes} (0.748 frente a 0.620) y, en menor medida, de Carreras; KNN, en cambio, es mejor en \emph{Acción} (0.904 frente a 0.871). Esto sugiere que las fronteras lineales manejan mejor la zona de solapamiento entre géneros cercanos, mientras que las vecindades locales de KNN resultan más ruidosas allí, aunque esta explicación es interpretativa. Un resultado práctico importante es que una exactitud global de 84.7\,\% oculta un desempeño muy desigual por género (de 60\,\% a 98\,\%), información que la exactitud sola no revela.
+
+\subsubsection{7.7 Rendimiento y comportamiento observado}
+
+\begin{itemize}[nosep]
+  \item \textbf{Estabilidad:} la desviación estándar de la exactitud (3.2 a 3.7 puntos) y la amplitud entre mínimos y máximos (entre 11.3 y 17.9 puntos) muestran que reportar una sola partición puede sobreestimar o subestimar el desempeño real en varios puntos porcentuales. La amplitud de la regresión logística (11.3 puntos) es la menor.
+  \item \textbf{Consistencia del orden:} la regresión logística supera a la RNA en el 100\,\% de las ejecuciones y a KNN en el 76.7\,\% (23 de 30); KNN supera a la RNA en el 63.3\,\% (19 de 30).
+  \item \textbf{Costo computacional:} no se midieron tiempos de ejecución, por lo que no pueden cuantificarse. A partir de la estructura de los modelos, la RNA requiere una optimización iterativa más costosa, la regresión logística una optimización convexa de pocos parámetros y KNN no requiere entrenamiento, pero sí búsqueda de vecinos en cada predicción.
+\end{itemize}
+
+\subsubsection{7.8 Limitaciones y amenazas a la validez}
+
+\begin{itemize}[nosep]
+  \item \textbf{Independencia parcial:} las particiones comparten registros, de modo que las 30 observaciones no son independientes y los $p$-valores son aproximados.
+  \item \textbf{Métrica única:} la exactitud no refleja el desempeño por clase ni los costos desiguales de los errores. Convendría complementarla con matrices de confusión por modelo y con $F_1$ macro.
+  \item \textbf{Hiperparámetros fijos:} 10 neuronas, $K=5$ y $C=1.0$ no se optimizaron. Es posible que una red más grande, un valor distinto de $K$ o una regularización diferente cambien el orden de los modelos.
+  \item \textbf{Datos curados:} el conjunto parece elaborado con fines académicos, con atributos acotados y sin ruido de captura típico de datos reales; el desempeño en datos comerciales podría diferir.
+  \item \textbf{Dependencia de versiones:} la RNA es sensible a las versiones de las bibliotecas; las versiones de cada corrida se registran en \texttt{versiones\_entorno.txt}, pero los resultados exactos de la red solo son reproducibles bit a bit en un entorno equivalente.
+\end{itemize}
+
+% ============================================================
+%  8. CONCLUSIONES
+% ============================================================
+\subsection{8. Conclusiones}\label{pi:conclusiones}
+
+\subsubsection{8.1 Síntesis de los hallazgos}
+
+\begin{itemize}[nosep]
+  \item La regresión logística fue el modelo de mejor desempeño: mayor exactitud media (84.69\,\%), mediana más alta, menor dispersión (0.0316) y mejor rango promedio (1.20). Superó a la RNA en las 30 ejecuciones y a KNN en 23.
+  \item La prueba de Friedman ($\chi^2=35.08$; $p\approx2.4\times10^{-8}$) rechazó la igualdad global de desempeño y el post hoc de Nemenyi mostró que la regresión logística difiere significativamente de la RNA ($p\approx2.8\times10^{-8}$) y de KNN ($p\approx0.0011$), mientras que KNN y la RNA no se distinguen ($p\approx0.072$).
+  \item El coeficiente $W=0.585$ indica una concordancia moderada a alta en el orden de los modelos entre particiones.
+  \item La mayor parte de los errores se concentra en la frontera Carreras--Deportes (49.5\,\% de los errores de la regresión logística), asociada a perfiles de atributos casi idénticos entre ambos géneros; Estrategia y RPG se clasifican con una sensibilidad superior al 94\,\%.
+  \item Un modelo más complejo (la red neuronal) no produjo un mejor desempeño en este conjunto de 530 registros; con datos tabulares pequeños y clases aproximadamente lineales, un modelo simple resultó más preciso, estable y fácil de explicar.
+\end{itemize}
+
+\subsubsection{8.2 Cumplimiento de los objetivos}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Cumplimiento de los objetivos específicos}
+\label{tab:pi-objetivos}
+\begin{tabular}{p{5.6cm} p{9.7cm}}
+\toprule
+\textbf{Objetivo} & \textbf{Evidencia de cumplimiento} \\
+\midrule
+Validar la integridad del dataset & Bloque 2: siete verificaciones con mensajes de error accionables. \\
+Particiones estratificadas reproducibles & 30 particiones con semillas 1 a 30; los resultados de RL y KNN se reprodujeron exactamente. \\
+Evitar la fuga de información & Escalador ajustado solo con el entrenamiento y reinstanciado en cada ejecución. \\
+Estadística descriptiva y rangos & Tablas de las subsecciones 7.3 y 7.4 y archivos CSV exportados. \\
+Pruebas de Friedman, Nemenyi y $W$ & Subsección 7.5: rechazo de $H_0$, comparaciones por pares y $W=0.585$. \\
+Interpretación y recomendaciones & Secciones 6 y 7: selección de modelo, análisis por clase y limitaciones. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Los objetivos planteados se cumplieron. El objetivo general, determinar si las diferencias de exactitud son sistemáticas o atribuibles a la partición, quedó resuelto: las diferencias a favor de la regresión logística son sistemáticas, mientras que la diferencia entre KNN y la RNA no lo es con la evidencia disponible.
+
+\subsubsection{8.3 Aportaciones del proyecto}
+
+\begin{itemize}[nosep]
+  \item Un \emph{protocolo de comparación} reutilizable: validación de datos, remuestreo estratificado repetido, diseño pareado, prueba de Friedman, post hoc y medida de concordancia.
+  \item Una \emph{superación de las limitaciones del proyecto previo}: de 100 a 530 registros, de una partición a 30 y de la comparación puntual a la inferencia estadística.
+  \item Una \emph{caracterización del problema de clasificación}: identificación de la frontera Carreras--Deportes como principal fuente de error y de los atributos que la separan mejor.
+  \item Una \emph{documentación del código} que explica las decisiones de diseño y señala puntos de mejora de reproducibilidad.
+\end{itemize}
+
+\subsubsection{8.4 Relevancia tecnológica y académica}
+
+Desde la perspectiva tecnológica, el proyecto demuestra que la elección de un modelo debe sustentarse en evidencia estadística y que la complejidad algorítmica no garantiza mejores resultados; es una lección directamente aplicable a la práctica profesional de la ciencia de datos. Desde la perspectiva académica, integra en un solo flujo conceptos de distintas partes del curso (preprocesamiento, fuga de datos, KNN, regresión logística, redes neuronales, métricas y pruebas de hipótesis) y los lleva del plano teórico a un experimento reproducible.
+
+\subsubsection{8.5 Trabajo futuro}
+
+\begin{itemize}[nosep]
+  \item Sustituir o complementar el remuestreo por \emph{validación cruzada estratificada repetida} y, de ser posible, aplicar correcciones para particiones dependientes.
+  \item Optimizar hiperparámetros (número de neuronas y capas, valor de $K$, parámetro $C$) con búsqueda en malla o aleatoria dentro de validación anidada.
+  \item Incorporar métricas por clase (precisión, sensibilidad, $F_1$ macro) y matrices de confusión por modelo dentro del propio script.
+  \item Enriquecer el dataset con atributos que distingan Carreras de Deportes o revisar la definición de ambos géneros.
+  \item Fijar versiones exactas en \texttt{requirements.txt} (a partir de \texttt{versiones\_entorno.txt}) o emplear un entorno virtual o contenedor para reproducir la RNA de forma idéntica.
+\end{itemize}
+
+\subsection*{Referencias de la sección}
+
+\begin{itemize}[nosep]
+  \item Cover, T., y Hart, P. (1967). Nearest neighbor pattern classification. \emph{IEEE Transactions on Information Theory}, 13(1), 21--27.
+  \item Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. \emph{Journal of Machine Learning Research}, 7, 1--30.
+  \item Friedman, M. (1937). The use of ranks to avoid the assumption of normality implicit in the analysis of variance. \emph{Journal of the American Statistical Association}, 32(200), 675--701.
+  \item Harris, C. R. et al. (2020). Array programming with NumPy. \emph{Nature}, 585, 357--362.
+  \item Hunter, J. D. (2007). Matplotlib: A 2D graphics environment. \emph{Computing in Science \& Engineering}, 9(3), 90--95.
+  \item Kendall, M. G., y Babington Smith, B. (1939). The problem of $m$ rankings. \emph{The Annals of Mathematical Statistics}, 10(3), 275--287.
+  \item Liu, D. C., y Nocedal, J. (1989). On the limited memory BFGS method for large scale optimization. \emph{Mathematical Programming}, 45, 503--528.
+  \item McKinney, W. (2010). Data structures for statistical computing in Python. \emph{Proceedings of the 9th Python in Science Conference}, 56--61.
+  \item Nemenyi, P. B. (1963). \emph{Distribution-free multiple comparisons} (tesis doctoral). Princeton University.
+  \item Pedregosa, F. et al. (2011). Scikit-learn: Machine learning in Python. \emph{Journal of Machine Learning Research}, 12, 2825--2830.
+  \item Rumelhart, D. E., Hinton, G. E., y Williams, R. J. (1986). Learning representations by back-propagating errors. \emph{Nature}, 323, 533--536.
+  \item Terpilowski, M. (2019). scikit-posthocs: Pairwise multiple comparison tests in Python. \emph{Journal of Open Source Software}, 4(36), 1169.
+  \item Virtanen, P. et al. (2020). SciPy 1.0: Fundamental algorithms for scientific computing in Python. \emph{Nature Methods}, 17, 261--272.
+\end{itemize}
+
 \end{document}
